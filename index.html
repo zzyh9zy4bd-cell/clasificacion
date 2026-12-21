@@ -38,6 +38,11 @@ h3{font-size:16px;margin:18px 0 8px}
 .anim .rs{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .f{display:block;margin:0 0 18px;font-weight:600}
 .lbl{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:600}
+.lblref{all:unset;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.lblref .ico{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e3e7ee;color:#475569;font-size:12px;font-weight:700}
+.globo{position:relative;background:#eef2f7;border:1px solid #d5dce6;border-radius:10px;padding:8px 12px;margin:0 0 8px;box-shadow:0 3px 10px rgba(0,0,0,.12);font-size:15px;line-height:1.5}
+.globo::before{content:"";position:absolute;top:-7px;left:22px;width:12px;height:12px;background:#eef2f7;border-left:1px solid #d5dce6;border-top:1px solid #d5dce6;transform:rotate(45deg)}
+.globo b{display:inline-block;min-width:16px;color:#1f3a5f}
 input,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:400;color:var(--txt)}
 #rp{margin-top:0;font-size:26px;font-weight:700;letter-spacing:.03em}
 .seg{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:6px}
@@ -77,6 +82,20 @@ input,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-size:18
 // ---------- Definiciones ----------
 const KEY = 'clasif.v1', NAVKEY = 'clasif.nav';
 const SCORES = [['tamano','Tamaño',3],['estructura','Estructura',3],['profundidad','Profundidad',3],['musculatura','Musculatura',3],['clase','Clase',3],['rump','Rump',3],['ubre','Ubre',3],['linea','Línea Inferior',4],['tipo','Tipo',4],['camiseta','Camiseta',4],['capa','Capa',9],['pelo','Pelo',4],['cabeza','Cabeza',3],['anteojera','Anteojera',5]];
+// Referencias de cada puntaje (las pasó Pepe). Se ven tocando el nombre del carácter en la ficha.
+const REF = {
+  linea: ['Liso','Normal','Largo','Exagerado'],
+  anteojera: ['Anteojera','Pigmentado','Pig. parcial (ambos ojos)','Desp. unilateral','Despigmentado'],
+  camiseta: ['Tapado','Cara y vientre tapado','Pezuñas blancas','Blanco subido'],
+  cabeza: ['Mocho','Toco','Cuernos'],
+  capa: ['Negro','Negro con blanco','Negro con blanco rechazo','Colorado','Colorado blanco','Colorado blanco rechazo','Barcino','Hosco','Bayo'],
+  pelo: ['Ultra corto','Corto','Moderado','Largo'],
+  tamano: ['Grande','Mediano','Chico'],
+  clase: ['Mucha','Normal','Falta'],
+  rump: ['Muy bueno','Bueno','Malo'],
+  ubre: ['Muy buena','Buena','Mala'],
+  tipo: ['Cuartino','3/8','Acebuzado','3/4'],
+};
 const OTROS = [['sexo','Sexo'],['padre','Padre'],['madre','Madre'],['grupo','Grupo']];
 const FINAL = [['servicio','Servicio'],['obs','Observación']];
 const RAZAS = {ang_ng:['Angus negro','Ang Ng'],ang_col:['Angus colorado','Ang Col'],bg_ng:['Brangus negro','Bg Ng'],bg_col:['Brangus colorado','Bg Col'],bf:['Braford','Bf'],hf:['Hereford','Hf'],otra:['Otra','']};
@@ -84,6 +103,12 @@ const CATS = {vaca:{n:'Vacas',s:'Vc',sexo:2,g:'vc'},vaq:{n:'Vaquillonas',s:'Vq',
 const HEAD = ['Lote','RP','Sexo','Padre','Madre','Grupo',...SCORES.map(s=>s[1]),'Servicio','Observación'];
 const LEFT = new Set([0,3,4,20,21]);
 const WIDTHS = [20,9,6,13,11,7,8,10,11,11,7,7,7,9,7,9,7,7,8,10,16,32];
+// Hojas de terneros: columna extra "Abuelo M" después de Madre (corre una columna todo lo que sigue)
+const HEAD_TER = [...HEAD.slice(0,5), 'Abuelo M', ...HEAD.slice(5)];
+const WIDTHS_TER = [...WIDTHS.slice(0,5), 13, ...WIDTHS.slice(5)];
+const LEFT_TER = new Set([0,3,4,5,21,22]);
+// Letras de columna de Sexo, Grupo y Servicio según la hoja
+const COLS = ter => ter ? {sexo:'C', grupo:'G', serv:'V', ult:'W'} : {sexo:'C', grupo:'F', serv:'U', ult:'V'};
 
 function defaultCampos(raza, cat){
   const f = new Set(['padre','madre','grupo','tamano','estructura','profundidad','musculatura','clase','rump','linea','tipo','servicio','obs']);
@@ -217,6 +242,12 @@ function infoAnimal(t, l, d, exceptId){
   const pc = d._pc;
   if (pc) add(`${marcaRodeo(l,pc)}📋 ${esc(pc.fuente||'Planilla')}: ${[pc.padre&&'Padre '+esc(pc.padre), pc.madre&&'Madre '+esc(pc.madre)].filter(Boolean).join(' · ')}`, 'ok');
   if (l.cat==='ter' && d.madre) {
+    // Abuelo materno: el padre de la madre, buscado en las vacas del campo (mismo rodeo primero)
+    const filiacion = new Map();
+    registros(t, exceptId).filter(r => r.cat!=='ter' && normRP(r.rp)===normRP(d.madre) && r.padre).sort(mismoPrimero(l))
+      .forEach(r => { const k = sinAcento(r.padre)+'|'+sinAcento(r.madre); if (!filiacion.has(k)) filiacion.set(k, r); });
+    const filis = [...filiacion.values()], propiasF = filis.filter(r => !otroRodeo(l, r));
+    (propiasF.length ? propiasF : filis).forEach(r => add(`${marcaRodeo(l,r)}<b>Abuelo materno: ${esc(r.padre)}</b>${r.madre?' · abuela '+esc(r.madre):''} <small>(madre ${esc(d.madre)} · ${esc(r.fuente)})</small>`, otroRodeo(l,r)?'otro':'ok'));
     const c = combinacion(t, d.madre, d.padre, d.grupo, exceptId, l);
     c.vaca.forEach(r => add(`${marcaRodeo(l,r)}Vaca ${esc(d.madre)}: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`, otroRodeo(l,r)?'otro':''));
     if (c.veredicto==='Repetir') add(`★ ${esc(d.madre)} × ${esc(d.padre)} dio ternero grupo ${d.grupo}: conviene repetir la combinación.`, 'good');
@@ -471,7 +502,13 @@ aform(c){
   if (has('padre')) h += txt('padre','Padre','dlToros');
   if (has('madre')) h += txt('madre','Madre',null,'characters');
   if (has('grupo')) h += seg('grupo','Grupo',['A','B','C','D','E'],d.grupo);
-  SCORES.filter(s=>has(s[0])).forEach(([k,n,m]) => h += seg('n.'+k, n, range(1,m), d.n[k]));
+  SCORES.filter(s=>has(s[0])).forEach(([k,n,m]) => {
+    const r = REF[k];
+    if (!r) { h += seg('n.'+k, n, range(1,m), d.n[k]); return; }
+    const lbl = `<button class="lblref" data-a="ref" data-k="${k}">${n} <span class="ico">?</span></button>`;
+    const globo = `<div class="globo" id="ref_${k}" hidden>${r.map((x,i)=>`<div><b>${i+1}</b> ${esc(x)}</div>`).join('')}</div>`;
+    h += seg('n.'+k, lbl, range(1,m), d.n[k]).replace('</div><div class="seg"', '</div>'+globo+'<div class="seg"');
+  });
   if (has('servicio')) h += txt('servicio','Servicio','dlServ');
   if (has('obs')) h += `<label class="f">Observación<textarea id="f_obs" rows="2" autocapitalize="sentences">${esc(d.obs||'')}</textarea></label>`;
   const toros = new Set(), servs = new Set();
@@ -551,6 +588,8 @@ function dirtyA(d){ return d && (d.rp || d.sexo || d.padre || d.madre || d.grupo
 
 // ---------- Acciones ----------
 const ACT = {
+  // Globito con las referencias del carácter: abre y cierra sin redibujar la ficha
+  ref: b => { const g = document.getElementById('ref_'+b.dataset.k); if (!g) return; const abrir = g.hidden; document.querySelectorAll('.globo').forEach(x=>x.hidden=true); g.hidden = !abrir; },
 back(){
   const c = cur();
   if (c.s==='aform' && c.d) {
@@ -712,24 +751,38 @@ const rpVal = rp => /^\d{1,12}$/.test(String(rp).trim()) ? Number(rp) : String(r
 const xesc = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 function col(i){ let s=''; i++; while (i>0) { const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
 
-function animalRow(t,l,a){
+// Abuelo materno: padre de la madre en los registros de vacas del campo (mismo rodeo primero)
+function abueloMaterno(t, l, madre, exceptId){
+  if (!madre) return '';
+  const rs = registros(t, exceptId).filter(r => r.cat!=='ter' && normRP(r.rp)===normRP(madre) && r.padre).sort(mismoPrimero(l));
+  return rs.length ? rs[0].padre : '';
+}
+function animalRow(t,l,a,cache){
   const sx = a.sexo || CATS[l.cat].sexo || '';
+  if (l.cat==='ter') {
+    const k = l.raza+'|'+normRP(a.madre||'');
+    let ab = '';
+    if (a.madre) { if (cache && cache.has(k)) ab = cache.get(k); else { ab = abueloMaterno(t, l, a.madre); if (cache) cache.set(k, ab); } }
+    return [`${t.campo} ${l.nombre}`, rpVal(a.rp), sx, a.padre||'', a.madre||'', ab, a.grupo||'', ...SCORES.map(s=>(a.n&&a.n[s[0]])||''), a.servicio||'', a.obs||''];
+  }
   return [`${t.campo} ${l.nombre}`, rpVal(a.rp), sx, a.padre||'', a.madre||'', a.grupo||'', ...SCORES.map(s=>(a.n&&a.n[s[0]])||''), a.servicio||'', a.obs||''];
 }
-function dataSheet(name, data){
-  const rows = [HEAD.map(v=>({v, s:1}))];
-  data.forEach(r => rows.push(r.map((v,j)=>({v, s:LEFT.has(j)?3:2}))));
+function dataSheet(name, data, ter){
+  const left = ter ? LEFT_TER : LEFT;
+  const rows = [(ter ? HEAD_TER : HEAD).map(v=>({v, s:1}))];
+  data.forEach(r => rows.push(r.map((v,j)=>({v, s:left.has(j)?3:2}))));
   const n = rows.length;
-  return {name, rows, widths:WIDTHS, freeze:1, heights:{1:34}, autofilter:`A1:V${n}`, dup: n>1?`B2:B${n}`:null};
+  return {name, rows, widths: ter ? WIDTHS_TER : WIDTHS, freeze:1, heights:{1:34}, autofilter:`A1:${COLS(ter).ult}${n}`, dup: n>1?`B2:B${n}`:null};
 }
 function libro(t){
   const used = new Set();
   const uname = n => { const b = sanitSheet(n) || 'Hoja'; let x = b, k = 2; while (used.has(x.toLowerCase())) x = b.slice(0,28)+' '+(k++); used.add(x.toLowerCase()); return x; };
   const sheets = [], sheetOf = new Map();
-  for (const l of t.lotes) { const nm = uname(l.nombre); sheetOf.set(l.id, nm); sheets.push(dataSheet(nm, l.animales.map(a=>animalRow(t,l,a)))); }
+  const cache = new Map();
+  for (const l of t.lotes) { const nm = uname(l.nombre); sheetOf.set(l.id, nm); sheets.push(dataSheet(nm, l.animales.map(a=>animalRow(t,l,a,cache)), l.cat==='ter')); }
   for (const [g, nm] of [['vc','Total Vc'],['ter','Total Ter']]) {
     const ls = t.lotes.filter(l=>CATS[l.cat].g===g && l.animales.length);
-    if (ls.length >= 2) sheets.push(dataSheet(uname(nm), ls.flatMap(l=>l.animales.map(a=>animalRow(t,l,a)))));
+    if (ls.length >= 2) sheets.push(dataSheet(uname(nm), ls.flatMap(l=>l.animales.map(a=>animalRow(t,l,a,cache))), g==='ter'));
   }
   sheets.push(resumenSheet(t, uname('Resumen'), sheetOf));
   const comb = combinacionesSheet(t, uname('Combinaciones'));
@@ -744,14 +797,14 @@ function resumenSheet(t, name, sheetOf){
   rows.push([]);
   rows.push(['Lote','Raza','Categoría','Total','Machos','Hembras','A','B','C','D','E','% A','% B','% C','% D','% E'].map(v=>({v, s:1})));
   for (const l of t.lotes) {
-    const r = rows.length+1, q = qname(sheetOf.get(l.id))+'!', as = l.animales, tot = as.length;
+    const r = rows.length+1, q = qname(sheetOf.get(l.id))+'!', as = l.animales, tot = as.length, C = COLS(l.cat==='ter');
     const sx = a => Number(a.sexo || CATS[l.cat].sexo || 0);
     const cnt = g => as.filter(a=>a.grupo===g).length;
     const row = [{v:l.nombre,s:3},{v:RAZAS[l.raza][0],s:3},{v:CATS[l.cat].n,s:3},
       {f:`COUNTA(${q}$B$2:$B$${R})`, v:tot, s:2},
-      {f:`COUNTIF(${q}$C$2:$C$${R},1)`, v:as.filter(a=>sx(a)===1).length, s:2},
-      {f:`COUNTIF(${q}$C$2:$C$${R},2)`, v:as.filter(a=>sx(a)===2).length, s:2}];
-    'ABCDE'.split('').forEach(g => row.push({f:`COUNTIF(${q}$F$2:$F$${R},"${g}")`, v:cnt(g), s:2}));
+      {f:`COUNTIF(${q}$${C.sexo}$2:$${C.sexo}$${R},1)`, v:as.filter(a=>sx(a)===1).length, s:2},
+      {f:`COUNTIF(${q}$${C.sexo}$2:$${C.sexo}$${R},2)`, v:as.filter(a=>sx(a)===2).length, s:2}];
+    'ABCDE'.split('').forEach(g => row.push({f:`COUNTIF(${q}$${C.grupo}$2:$${C.grupo}$${R},"${g}")`, v:cnt(g), s:2}));
     'ABCDE'.split('').forEach((g,i) => { const c = col(6+i); row.push({f:`IF($D${r}=0,"",${c}${r}/$D${r})`, v: tot ? cnt(g)/tot : '', s:5}); });
     rows.push(row);
   }
@@ -759,14 +812,14 @@ function resumenSheet(t, name, sheetOf){
   if (conServ.length) {
     rows.push([]); rows.push([{v:'Servicio por lote', s:6}]);
     for (const l of conServ) {
-      const q = qname(sheetOf.get(l.id))+'!';
+      const q = qname(sheetOf.get(l.id))+'!', C = COLS(l.cat==='ter');
       rows.push(['Lote','Servicio','Cant.','%'].map(v=>({v, s:1})));
       const m = new Map();
       l.animales.forEach(a => { const s=(a.servicio||'').trim(); if (!s) return; const k=s.toLowerCase(); if (!m.has(k)) m.set(k,[s,0]); m.get(k)[1]++; });
       const toros = [...m.values()].sort((a,b)=>b[1]-a[1]);
       const tot = toros.reduce((s,x)=>s+x[1],0), first = rows.length+1, last = first+toros.length-1;
       toros.forEach(([toro,n]) => { const r = rows.length+1;
-        rows.push([{v:l.nombre,s:3},{v:toro,s:3},{f:`COUNTIF(${q}$U$2:$U$${R},B${r})`, v:n, s:2},{f:`IF(SUM($C$${first}:$C$${last})=0,"",C${r}/SUM($C$${first}:$C$${last}))`, v:n/tot, s:5}]); });
+        rows.push([{v:l.nombre,s:3},{v:toro,s:3},{f:`COUNTIF(${q}$${C.serv}$2:$${C.serv}$${R},B${r})`, v:n, s:2},{f:`IF(SUM($C$${first}:$C$${last})=0,"",C${r}/SUM($C$${first}:$C$${last}))`, v:n/tot, s:5}]); });
       rows.push([{v:'',s:0},{v:'Total',s:4},{f:`SUM(C${first}:C${last})`, v:tot, s:4}]);
       rows.push([]);
     }
