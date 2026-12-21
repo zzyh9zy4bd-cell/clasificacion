@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Clasificación">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Clasificación</title>
+<style>
+:root{--azul:#1f3a5f;--bg:#f4f5f7;--line:#d5d9e0;--on:#1f6feb;--txt:#1b1f24;--muted:#6b7280;--danger:#b42318}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:17px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;background:var(--azul);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 12px 10px;min-height:52px}
+header h1{flex:1;font-size:18px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:none;border:0;color:#fff;font-size:17px;padding:6px 8px}
+#back{font-size:32px;line-height:1;padding:0 12px 4px 0}
+main{padding:14px 14px calc(env(safe-area-inset-bottom) + 110px);max-width:720px;margin:0 auto}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:24px 0 8px}
+h3{font-size:16px;margin:18px 0 8px}
+.big{display:block;width:100%;padding:15px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:18px;font-weight:600;margin:8px 0}
+.primary{background:var(--on)!important;border-color:var(--on)!important;color:#fff!important}
+.danger{color:var(--danger)}
+.list{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+.item span{color:var(--muted);font-size:15px}
+.item.row{flex-direction:row;align-items:stretch;padding:0}
+.item.row .grow{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:0;padding:12px 14px;text-align:left}
+.small{background:none;border:0;border-left:1px solid var(--line);color:var(--on);padding:0 16px}
+.anim{flex-direction:row;align-items:center;gap:12px}
+.anim b{min-width:72px;font-size:19px}
+.anim .gr{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:8px;background:#e8eefc;color:var(--on);font-weight:700}
+.anim .rs{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f{display:block;margin:0 0 18px;font-weight:600}
+.lbl{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:600}
+input,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:400;color:var(--txt)}
+#rp{margin-top:0;font-size:26px;font-weight:700;letter-spacing:.03em}
+.seg{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:6px}
+.seg.wrap{display:flex;flex-wrap:wrap}
+.opt{min-height:52px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:20px;padding:0 2px}
+.opt small{display:block;font-size:12px;color:var(--muted)}
+.seg.wrap .opt{min-height:44px;font-size:16px;padding:0 14px}
+.opt.on{background:var(--on);border-color:var(--on);color:#fff;font-weight:700}
+.opt.on small{color:#dbe7ff}
+.actions{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:rgba(244,245,247,.97);border-top:1px solid var(--line);z-index:5}
+.actions button{flex:1;padding:15px 8px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:18px;font-weight:600}
+.actions .primary{flex:2}
+.mini{font-size:13px;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:500}
+.warn{color:var(--danger);font-weight:600;font-size:15px;margin-top:6px}
+.warn:empty{display:none}
+.muted{color:var(--muted);font-size:15px;font-weight:400}
+.search{margin:12px 0 4px}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 66px);transform:translateX(-50%);background:#1b1f24;color:#fff;padding:10px 18px;border-radius:20px;font-size:15px;opacity:0;transition:opacity .25s;z-index:9;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1}
+.info{margin-top:8px;font-size:15px;font-weight:400;display:flex;flex-direction:column;gap:6px}
+.info:empty{display:none}
+.info>div{background:#fff;border:1px solid var(--line);border-left:4px solid #9aa4b2;border-radius:8px;padding:8px 10px}
+.info>div.ok{border-left-color:var(--on)}
+.info>div.good{border-left-color:#1a7f37;background:#eefbf1;font-weight:600}
+.info>div.bad{border-left-color:var(--danger);background:#fff4f2}
+.info small{color:var(--muted)}
+</style>
+</head>
+<body>
+<header><button id="back" data-a="back" aria-label="Volver">‹</button><h1 id="title"></h1><span id="right"></span></header>
+<main id="view"></main>
+<div id="toast"></div>
+<script>
+'use strict';
+// ---------- Definiciones ----------
+const KEY = 'clasif.v1', NAVKEY = 'clasif.nav';
+const SCORES = [['tamano','Tamaño',3],['estructura','Estructura',3],['profundidad','Profundidad',3],['musculatura','Musculatura',3],['clase','Clase',3],['rump','Rump',3],['ubre','Ubre',3],['linea','Línea Inferior',4],['tipo','Tipo',4],['camiseta','Camiseta',4],['capa','Capa',9],['pelo','Pelo',4],['cabeza','Cabeza',3],['anteojera','Anteojera',5]];
+const OTROS = [['sexo','Sexo'],['padre','Padre'],['madre','Madre'],['grupo','Grupo']];
+const FINAL = [['servicio','Servicio'],['obs','Observación']];
+const RAZAS = {ang_ng:['Angus negro','Ang Ng'],ang_col:['Angus colorado','Ang Col'],bg_ng:['Brangus negro','Bg Ng'],bg_col:['Brangus colorado','Bg Col'],bf:['Braford','Bf'],hf:['Hereford','Hf'],otra:['Otra','']};
+const CATS = {vaca:{n:'Vacas',s:'Vc',sexo:2,g:'vc'},vaq:{n:'Vaquillonas',s:'Vq',sexo:2,g:'vc'},ter:{n:'Terneros/as',s:'Ter',sexo:null,g:'ter'},toro:{n:'Toros',s:'Toro',sexo:1,g:'toro'}};
+const HEAD = ['Lote','RP','Sexo','Padre','Madre','Grupo',...SCORES.map(s=>s[1]),'Servicio','Observación'];
+const LEFT = new Set([0,3,4,20,21]);
+const WIDTHS = [20,9,6,13,11,7,8,10,11,11,7,7,7,9,7,9,7,7,8,10,16,32];
+
+function defaultCampos(raza, cat){
+  const f = new Set(['padre','madre','grupo','tamano','estructura','profundidad','musculatura','clase','rump','linea','tipo','servicio','obs']);
+  if (cat==='ter') f.add('sexo');
+  if (cat==='vaca' || cat==='vaq') f.add('ubre');
+  if (['ang_ng','ang_col','bg_ng','bg_col'].includes(raza)) f.add('capa');
+  if (['bg_ng','bg_col','bf'].includes(raza)) f.add('pelo');
+  if (raza==='bf') { f.add('camiseta'); f.add('cabeza'); f.add('anteojera'); }
+  if (raza==='otra') SCORES.forEach(s=>f.add(s[0]));
+  return [...f];
+}
+
+// ---------- Datos ----------
+let DB;
+try { DB = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+if (!DB || !Array.isArray(DB.trabajos)) DB = {trabajos:[]};
+if (!Array.isArray(DB.planillas)) DB.planillas = [];
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e) { alert('¡No se pudo guardar en el teléfono! '+e.message); } }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const T = id => DB.trabajos.find(t=>t.id===id);
+const L = (t,id) => t && t.lotes.find(l=>l.id===id);
+const nAnim = t => t.lotes.reduce((s,l)=>s+l.animales.length,0);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+const range = (a,b) => Array.from({length:b-a+1},(_,i)=>a+i);
+function hoy(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function fmtFecha(f){ const [y,m,d]=(f||'').split('-'); return d?`${d}/${m}/${y}`:''; }
+function fileName(t){ const [y,m,d]=t.fecha.split('-'); return `${t.campo.trim().replace(/[\/\\:*?"<>|]/g,'-')}_${+d}-${+m}-${y.slice(2)}.xlsx`; }
+function sanitSheet(n){ return String(n).replace(/[\[\]:*?\/\\]/g,'-').replace(/^'+|'+$/g,'').trim().slice(0,31); }
+function listaRPs(t){ return (t.lista||'').split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean); }
+const normRP = s => String(s).trim().toUpperCase().replace(/^0+(?=\d)/,'');
+function dupDe(t, rp, exceptId){
+  const k = normRP(rp); if (!k) return null;
+  for (const l of t.lotes) for (const a of l.animales) if (a.id!==exceptId && normRP(a.rp)===k) return l;
+  return null;
+}
+// ---------- Planillas del campo: precarga e historial ----------
+const campoKey = s => String(s||'').trim().toLowerCase();
+const sinAcento = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const planillasDe = t => DB.planillas.filter(p=>campoKey(p.campo)===campoKey(t.campo));
+function torosIguales(a,b){
+  const x = sinAcento(a), y = sinAcento(b);
+  if (!x || !y) return false;
+  return x===y || (y.length>=3 && x.includes(y)) || (x.length>=3 && y.includes(x));
+}
+// Todos los registros del campo: planillas importadas + trabajos de la app
+function registros(t, exceptId){
+  const out = [];
+  planillasDe(t).forEach(p => p.filas.forEach(f => out.push({...f, fuente:p.nombre, tipo:p.tipo})));
+  DB.trabajos.filter(x=>campoKey(x.campo)===campoKey(t.campo)).forEach(x => x.lotes.forEach(l => l.animales.forEach(a => {
+    if (a.id===exceptId) return;
+    out.push({rp:a.rp, padre:a.padre, madre:a.madre, servicio:a.servicio, grupo:a.grupo, lote:l.nombre, cat:l.cat, fuente:`${x.campo} ${fmtFecha(x.fecha)}`, tipo:'app'});
+  })));
+  return out;
+}
+function precargaDe(t, rp){
+  const k = normRP(rp); if (!k) return null;
+  const ps = planillasDe(t).filter(p=>p.tipo==='precarga').reverse();
+  for (const p of ps) { const f = p.filas.find(f=>normRP(f.rp)===k && (f.padre||f.madre||f.sexo)); if (f) return {...f, fuente:p.nombre}; }
+  return null;
+}
+const bueno = g => g==='A' || g==='B', flojo = g => g==='D' || g==='E';
+// Análisis de combinación vaca × toro para un ternero
+function combinacion(t, madre, padre, grupo, exceptId){
+  if (!madre) return null;
+  const recs = registros(t, exceptId);
+  const vaca = recs.filter(r => r.tipo!=='precarga' && normRP(r.rp)===normRP(madre) && (r.servicio || r.grupo) && r.cat!=='ter');
+  const servs = vaca.filter(r=>r.servicio);
+  const coincide = padre ? servs.find(r=>torosIguales(r.servicio, padre)) : null;
+  let veredicto = '';
+  if (coincide) veredicto = bueno(grupo) ? 'Repetir' : flojo(grupo) ? 'Revisar' : 'Coincide';
+  else if (padre && servs.length) veredicto = 'No coincide';
+  return {vaca, servs, coincide, veredicto, grupoMadre: (vaca.find(r=>r.grupo)||{}).grupo || ''};
+}
+function infoAnimal(t, l, d, exceptId){
+  const out = [], ya = new Set(), add = (h,cls) => { if (!ya.has(h)) { ya.add(h); out.push(`<div class="${cls||''}">${h}</div>`); } };
+  const pc = d._pc;
+  if (pc) add(`📋 Precarga: ${[pc.padre&&'Padre '+esc(pc.padre), pc.madre&&'Madre '+esc(pc.madre)].filter(Boolean).join(' · ')}`, 'ok');
+  if (l.cat==='ter' && d.madre) {
+    const c = combinacion(t, d.madre, d.padre, d.grupo, exceptId);
+    c.vaca.forEach(r => add(`Vaca ${esc(d.madre)}: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`));
+    if (c.veredicto==='Repetir') add(`★ ${esc(d.madre)} × ${esc(d.padre)} dio ternero grupo ${d.grupo}: conviene repetir la combinación.`, 'good');
+    else if (c.veredicto==='Revisar') add(`${esc(d.madre)} × ${esc(d.padre)} dio ternero grupo ${d.grupo}: revisar la combinación.`, 'bad');
+    else if (c.veredicto==='Coincide') add(`Coincide con el servicio registrado (${esc(d.madre)} × ${esc(c.coincide.servicio)}).`, 'ok');
+    else if (c.veredicto==='No coincide') add(`El padre ${esc(d.padre)} no coincide con el servicio registrado de la vaca.`, 'bad');
+    registros(t, exceptId).filter(r=>normRP(r.madre)===normRP(d.madre) && normRP(r.rp)!==normRP(d.rp) && (r.grupo||r.padre))
+      .forEach(r => add(`Otro hijo de ${esc(d.madre)}: RP ${esc(r.rp)}${r.padre?' × '+esc(r.padre):''}${r.grupo?' · grupo '+esc(r.grupo):''}${bueno(r.grupo)?' ★':''} <small>(${esc(r.fuente)})</small>`));
+  }
+  if ((l.cat==='vaca' || l.cat==='vaq') && d.rp) {
+    const recs = registros(t, exceptId);
+    recs.filter(r=>r.tipo!=='precarga' && normRP(r.rp)===normRP(d.rp) && r.cat!=='ter' && (r.servicio||r.grupo))
+      .forEach(r => add(`Antes: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)})</small>`));
+    recs.filter(r=>normRP(r.madre)===normRP(d.rp) && (r.grupo||r.padre))
+      .forEach(r => add(`Hijo: RP ${esc(r.rp)}${r.padre?' × '+esc(r.padre):''}${r.grupo?' · grupo '+esc(r.grupo):''}${bueno(r.grupo)?' ★':''} <small>(${esc(r.fuente)})</small>`, bueno(r.grupo)?'good':''));
+  }
+  return out.join('');
+}
+
+// ---------- Lectura de Excel (.xlsx) y CSV ----------
+async function readZip(buf){
+  const u = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder();
+  let e = u.length-22; while (e>=0 && dv.getUint32(e,true)!==0x06054b50) e--;
+  if (e<0) throw new Error('El archivo no es un Excel .xlsx');
+  const n = dv.getUint16(e+10,true); let p = dv.getUint32(e+16,true); const ents = {};
+  for (let i=0; i<n; i++) {
+    const nl = dv.getUint16(p+28,true), xl = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true);
+    ents[td.decode(u.subarray(p+46,p+46+nl))] = {method:dv.getUint16(p+10,true), csize:dv.getUint32(p+20,true), lo:dv.getUint32(p+42,true)};
+    p += 46+nl+xl+cl;
+  }
+  return async name => {
+    const f = ents[name]; if (!f) return null;
+    const st = f.lo+30+dv.getUint16(f.lo+26,true)+dv.getUint16(f.lo+28,true), data = u.subarray(st, st+f.csize);
+    if (f.method===0) return td.decode(data);
+    if (f.method===8) return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    throw new Error('Formato de compresión no soportado');
+  };
+}
+function colIdx(s){ let n=0; for (const ch of s) n = n*26 + ch.charCodeAt(0)-64; return n-1; }
+async function leerXlsx(buf){
+  const get = await readZip(buf), P = new DOMParser();
+  const xml = async n => { const s = await get(n); return s ? P.parseFromString(s,'application/xml') : null; };
+  const ssd = await xml('xl/sharedStrings.xml');
+  const ss = ssd ? [...ssd.getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(x=>x.textContent).join('')) : [];
+  const wb = await xml('xl/workbook.xml'), rels = await xml('xl/_rels/workbook.xml.rels'), rmap = {};
+  [...rels.getElementsByTagName('Relationship')].forEach(r => rmap[r.getAttribute('Id')] = r.getAttribute('Target'));
+  const sheets = [];
+  for (const s of wb.getElementsByTagName('sheet')) {
+    let tg = rmap[s.getAttribute('r:id')]; if (!tg) continue;
+    tg = tg.startsWith('/') ? tg.slice(1) : 'xl/'+tg.replace(/^\.\//,'');
+    const d = await xml(tg); if (!d) continue;
+    const rows = [];
+    for (const r of d.getElementsByTagName('row')) {
+      const arr = [];
+      for (const c of r.getElementsByTagName('c')) {
+        const ref = c.getAttribute('r'), ci = ref ? colIdx(ref.replace(/\d+/g,'')) : arr.length, t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        arr[ci] = t==='s' ? (ss[+v?.textContent] ?? '') : t==='inlineStr' ? [...c.getElementsByTagName('t')].map(x=>x.textContent).join('') : (v ? v.textContent : '');
+      }
+      rows.push(arr);
+    }
+    sheets.push({name:s.getAttribute('name'), rows});
+  }
+  return sheets;
+}
+function leerCsv(txt){
+  const lines = txt.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());
+  const sep = [';','\t',','].sort((a,b)=>(lines[0].split(b).length)-(lines[0].split(a).length))[0];
+  return [{name:'CSV', rows: lines.map(l=>l.split(sep).map(x=>x.replace(/^"|"$/g,'').trim()))}];
+}
+const HMAP = {rp:/^(rp|caravana|hba|nro\.?|n°|numero|id)$/, padre:/^padre$/, madre:/^madre$/, servicio:/^(servicio|toro|toro de servicio|serv\.?)$/, grupo:/^grupo$/, sexo:/^sexo$/, lote:/^(lote|marca temporal)$/};
+function filasDe(sheets){
+  const out = [], vistos = new Set();
+  for (const sh of sheets) {
+    let hi = -1, map = null;
+    for (let i=0; i<Math.min(8, sh.rows.length); i++) {
+      const m = {};
+      (sh.rows[i]||[]).forEach((h,j) => { const k = sinAcento(h); for (const [key,re] of Object.entries(HMAP)) if (m[key]==null && re.test(k)) m[key] = j; });
+      if (m.rp!=null) { hi = i; map = m; break; }
+    }
+    if (!map) continue;
+    for (let i=hi+1; i<sh.rows.length; i++) {
+      const r = sh.rows[i]||[], g = k => map[k]!=null ? String(r[map[k]]??'').trim() : '';
+      const rp = g('rp'); if (!rp || /^(rp|total)$/i.test(rp)) continue;
+      const f = {rp, padre:g('padre'), madre:g('madre'), servicio:g('servicio'), grupo:g('grupo').toUpperCase(), sexo:g('sexo'), lote:g('lote')||sh.name};
+      if (!/^[A-E]$/.test(f.grupo)) f.grupo = '';
+      if (!/^[12]$/.test(f.sexo)) f.sexo = '';
+      const lt = sinAcento(f.lote+' '+sh.name);
+      if (/\bter/.test(lt)) f.cat = 'ter'; else if (/\b(vc|vq|vaca|vaquill|vientre)/.test(lt)) f.cat = 'vaca';
+      Object.keys(f).forEach(k => { if (!f[k]) delete f[k]; });
+      const key = [f.rp,f.padre,f.madre,f.servicio,f.grupo].join('|').toLowerCase();
+      if (vistos.has(key)) continue;
+      vistos.add(key); out.push(f);
+    }
+  }
+  return out;
+}
+async function importarPlanilla(file, tipo, t){
+  try {
+    const sheets = /\.csv$|\.txt$/i.test(file.name) ? leerCsv(await file.text()) : await leerXlsx(await file.arrayBuffer());
+    const filas = filasDe(sheets);
+    if (!filas.length) return alert('No encontré una columna "RP" con datos. La primera fila tiene que tener los títulos (RP, Padre, Madre, Servicio, Grupo...).');
+    DB.planillas.push({id:uid(), campo:t.campo, tipo, nombre:file.name.replace(/\.(xlsx|csv|txt)$/i,''), fecha:hoy(), filas});
+    save(); render();
+    const cp = filas.filter(f=>f.padre||f.madre).length, cs = filas.filter(f=>f.servicio).length;
+    alert(`${file.name}: ${filas.length} RP leídos${cp?` · ${cp} con padre/madre`:''}${cs?` · ${cs} con servicio`:''}.`);
+  } catch(e) { alert('No pude leer el archivo: '+e.message); }
+}
+
+function toast(msg, ms){ const el=$('#toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),ms||1800); }
+
+// ---------- Navegación ----------
+const V = $('#view');
+let nav; try { nav = JSON.parse(localStorage.getItem(NAVKEY)); } catch(e) {}
+if (!Array.isArray(nav) || !nav.length) nav = [{s:'home'}];
+nav.forEach(n=>delete n.d);
+const cur = () => nav[nav.length-1];
+function go(o){ nav.push(o); render(); }
+function replace(o){ nav[nav.length-1]=o; render(); }
+function render(keepScroll){
+  const c = cur(), fn = SCREENS[c.s];
+  if (!fn || (c.tid && !T(c.tid)) || (c.s==='trab' && !T(c.id))) { nav=[{s:'home'}]; return render(); }
+  localStorage.setItem(NAVKEY, JSON.stringify(nav.map(n=>{const o={...n}; delete o.d; return o;})));
+  const y = window.scrollY;
+  fn(c);
+  window.scrollTo(0, keepScroll ? y : 0);
+}
+function setBar(title, back, right){
+  $('#title').textContent = title;
+  $('#back').style.visibility = back ? 'visible' : 'hidden';
+  $('#right').innerHTML = right || '';
+}
+
+// ---------- Pantallas ----------
+const SCREENS = {
+home(){
+  setBar('Clasificación', false);
+  const ts = [...DB.trabajos].sort((a,b)=>b.fecha.localeCompare(a.fecha) || b.creado-a.creado);
+  V.innerHTML = `<button class="big primary" data-a="nuevoT">+ Nuevo trabajo</button>
+  <div class="list">${ts.map(t=>`<button class="item" data-a="abrirT" data-id="${t.id}"><b>${esc(t.campo)}</b><span>${fmtFecha(t.fecha)} · ${t.lotes.length} lote${t.lotes.length==1?'':'s'} · ${nAnim(t)} animales</span></button>`).join('') || '<p class="muted">Todavía no hay trabajos. Creá uno para empezar.</p>'}</div>
+  <h2>Respaldo</h2>
+  <button class="big" data-a="respaldoTodo">Guardar respaldo de todo (.json)</button>
+  <label class="big" style="text-align:center">Importar respaldo (.json)<input type="file" accept=".json,application/json" id="imp" hidden></label>
+  <p class="muted">Los datos quedan guardados en este teléfono. Funciona sin señal.</p>`;
+  $('#imp').onchange = importar;
+},
+tform(c){
+  const t = c.id ? T(c.id) : null;
+  setBar(t ? 'Editar trabajo' : 'Nuevo trabajo', true);
+  const campos = [...new Set(DB.trabajos.map(x=>x.campo))];
+  V.innerHTML = `<label class="f">Campo<input id="campo" value="${esc(t?t.campo:'')}" list="dlCampos" autocomplete="off" autocapitalize="words" placeholder="Ej: Pozo"></label>
+  <datalist id="dlCampos">${campos.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <label class="f">Fecha<input id="fecha" type="date" value="${t?t.fecha:hoy()}"></label>
+  <button class="big primary" data-a="guardarT">${t?'Guardar':'Crear trabajo'}</button>
+  ${t?'<button class="big danger" data-a="borrarT">Borrar trabajo</button>':''}`;
+},
+trab(c){
+  const t = T(c.id), nl = listaRPs(t).length;
+  setBar(`${t.campo} · ${fmtFecha(t.fecha)}`, true, '<button data-a="editT">Editar</button>');
+  V.innerHTML = `<h2>Lotes</h2>
+  <div class="list">${t.lotes.map(l=>`<div class="item row"><button class="grow" data-a="abrirL" data-id="${l.id}"><b>${esc(l.nombre)}</b><span>${RAZAS[l.raza][0]} · ${CATS[l.cat].n} · ${l.animales.length} animales</span></button><button class="small" data-a="editL" data-id="${l.id}">Editar</button></div>`).join('') || '<p class="muted">Agregá el primer lote (ej.: Vacas Brangus negro).</p>'}</div>
+  <button class="big" data-a="nuevoL">+ Nuevo lote</button>
+  <h2>Excel</h2>
+  <button class="big primary" data-a="exportar">Exportar Excel</button>
+  <p class="muted">${esc(fileName(t))} · ${nAnim(t)} animales</p>
+  <button class="big" data-a="lista">Lista del campo (Faltantes)${nl?` · ${nl} RP`:''}</button>
+  <h2>Planillas del campo</h2>
+  <button class="big" data-a="planillas">Precarga e historial${planillasDe(t).length?` · ${planillasDe(t).length} planilla${planillasDe(t).length==1?'':'s'}`:''}</button>
+  <h2>Respaldo</h2>
+  <button class="big" data-a="respaldo">Guardar respaldo del trabajo (.json)</button>`;
+},
+lform(c){
+  const t = T(c.tid), l = c.id ? L(t,c.id) : null;
+  if (!c.d) c.d = l ? {raza:l.raza, cat:l.cat, nombre:l.nombre, campos:[...l.campos], tocado:true} : {raza:'', cat:'', nombre:'', campos:[], tocado:false};
+  const d = c.d;
+  setBar(l ? 'Editar lote' : 'Nuevo lote', true);
+  const opts = (obj, act, sel) => Object.entries(obj).map(([k,v])=>`<button class="opt ${sel===k?'on':''}" data-a="${act}" data-v="${k}">${Array.isArray(v)?v[0]:v.n}</button>`).join('');
+  V.innerHTML = `<h3>Raza</h3><div class="seg wrap">${opts(RAZAS,'lRaza',d.raza)}</div>
+  <h3>Categoría</h3><div class="seg wrap">${opts(CATS,'lCat',d.cat)}</div>
+  <label class="f" style="margin-top:18px">Nombre de la hoja en el Excel<input id="lnom" maxlength="31" value="${esc(d.nombre)}" placeholder="Ej: Vc Negra"></label>
+  <h3>Qué se clasifica</h3>
+  <p class="muted">Se marca solo según raza y categoría. Tocá para agregar o sacar.</p>
+  <div class="seg wrap">${[...OTROS,...SCORES,...FINAL].map(([k,n])=>`<button class="opt ${d.campos.includes(k)?'on':''}" data-a="lCampo" data-v="${k}">${n}</button>`).join('')}</div>
+  <div style="height:16px"></div>
+  <button class="big primary" data-a="guardarL">${l?'Guardar':'Crear lote'}</button>
+  ${l?`<button class="big danger" data-a="borrarL">Borrar lote${l.animales.length?` (${l.animales.length} animales)`:''}</button>`:''}`;
+  $('#lnom').oninput = e => { d.nombre = e.target.value; d.tocado = true; };
+},
+lote(c){
+  const t = T(c.tid), l = L(t,c.id);
+  if (!l) { nav.pop(); return render(); }
+  setBar(`${l.nombre} · ${l.animales.length}`, true, '<button data-a="editL" data-id="'+l.id+'">Editar</button>');
+  V.innerHTML = `<button class="big primary" data-a="nuevoA">+ Clasificar animal</button>
+  <input id="buscar" class="search" placeholder="Buscar RP" type="search" autocomplete="off" value="${esc(c.q||'')}">
+  <div id="alist" class="list"></div>`;
+  const draw = () => {
+    const q = normRP(c.q||'');
+    const as = [...l.animales].reverse().filter(a=>!q || normRP(a.rp).includes(q));
+    $('#alist').innerHTML = as.map(a=>`<button class="item anim" data-a="editA" data-id="${a.id}"><b>${esc(a.rp)}</b><span class="gr">${esc(a.grupo||'–')}</span><span class="rs">${esc(resumenA(l,a))}</span></button>`).join('') || '<p class="muted">Sin animales.</p>';
+  };
+  draw();
+  $('#buscar').oninput = e => { c.q = e.target.value; draw(); };
+},
+aform(c){
+  const t = T(c.tid), l = L(t,c.lid);
+  if (!l) { nav.pop(); return render(); }
+  const a = c.id ? l.animales.find(x=>x.id===c.id) : null;
+  if (!c.d) c.d = a ? JSON.parse(JSON.stringify(a)) : blankA();
+  const d = c.d, has = k => l.campos.includes(k);
+  setBar(a ? `RP ${a.rp} · ${l.nombre}` : `${l.nombre} · animal ${l.animales.length+1}`, true);
+  const seg = (key, label, vals, sel, labels) => `<div class="f"><div class="lbl">${label}</div><div class="seg" style="--n:${vals.length}">${vals.map((v,i)=>`<button class="opt ${sel==v?'on':''}" data-a="pick" data-k="${key}" data-v="${v}">${v}${labels?`<small>${labels[i]}</small>`:''}</button>`).join('')}</div></div>`;
+  const txt = (k, label, list, cap) => `<label class="f">${label}<input id="f_${k}" value="${esc(d[k]||'')}" ${list?`list="${list}"`:''} autocomplete="off" autocorrect="off" autocapitalize="${cap||'words'}" enterkeyhint="done"></label>`;
+  let h = `<div class="f"><div class="lbl">RP *<button class="mini" data-a="kb">${c.kb==='text'?'123':'ABC'}</button></div><input id="rp" value="${esc(d.rp||'')}" inputmode="${c.kb==='text'?'text':'numeric'}" autocomplete="off" autocorrect="off" autocapitalize="characters" enterkeyhint="done"><div id="dup" class="warn"></div><div id="info" class="info"></div></div>`;
+  if (has('sexo')) h += seg('sexo','Sexo',[1,2],d.sexo,['Macho','Hembra']);
+  if (has('padre')) h += txt('padre','Padre','dlToros');
+  if (has('madre')) h += txt('madre','Madre',null,'characters');
+  if (has('grupo')) h += seg('grupo','Grupo',['A','B','C','D','E'],d.grupo);
+  SCORES.filter(s=>has(s[0])).forEach(([k,n,m]) => h += seg('n.'+k, n, range(1,m), d.n[k]));
+  if (has('servicio')) h += txt('servicio','Servicio','dlServ');
+  if (has('obs')) h += `<label class="f">Observación<textarea id="f_obs" rows="2" autocapitalize="sentences">${esc(d.obs||'')}</textarea></label>`;
+  const toros = new Set(), servs = new Set();
+  DB.trabajos.forEach(tt=>tt.lotes.forEach(ll=>ll.animales.forEach(x=>{ if(x.padre) toros.add(x.padre.trim()); if(x.servicio){ servs.add(x.servicio.trim()); } })));
+  servs.forEach(s=>toros.add(s));
+  h += `<datalist id="dlToros">${[...toros].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlServ">${[...servs].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+  h += a ? `<div class="actions"><button class="danger" data-a="borrarA">Borrar</button><button class="primary" data-a="guardarA">Guardar</button></div>`
+         : `<div class="actions"><button data-a="guardarA">Guardar</button><button class="primary" data-a="guardarA" data-next="1">Guardar y siguiente</button></div>`;
+  V.innerHTML = h;
+  const rp = $('#rp');
+  const chkDup = () => { const dl = dupDe(t, rp.value, a && a.id); $('#dup').textContent = dl ? `⚠ Ese RP ya está cargado en ${dl.nombre}` : ''; };
+  const exceptId = a && a.id;
+  const upInfo = () => { $('#info').innerHTML = infoAnimal(t, l, d, exceptId); };
+  c.upInfo = upInfo;
+  // Precarga: al escribir el RP completa padre, madre y sexo si están vacíos (o si los puso la precarga)
+  const precarga = () => {
+    const pc = precargaDe(t, d.rp), prev = d._pc || {};
+    for (const k of ['padre','madre']) {
+      if (!has(k)) continue;
+      const el = $('#f_'+k);
+      if (pc && pc[k] && (!d[k] || d[k]===prev[k])) d[k] = pc[k];
+      else if (!pc && prev[k] && d[k]===prev[k]) d[k] = '';
+      if (el) el.value = d[k] || '';
+    }
+    if (has('sexo')) {
+      if (pc && pc.sexo && (!d.sexo || d.sexo==prev.sexo)) d.sexo = +pc.sexo;
+      else if (!pc && prev.sexo && d.sexo==prev.sexo) d.sexo = null;
+      document.querySelectorAll('[data-k="sexo"]').forEach(x => x.classList.toggle('on', x.dataset.v==d.sexo));
+    }
+    d._pc = pc ? {padre:pc.padre, madre:pc.madre, sexo:pc.sexo} : null;
+  };
+  rp.oninput = () => { d.rp = rp.value; chkDup(); if (!a) precarga(); upInfo(); };
+  chkDup(); upInfo();
+  ['padre','madre','servicio','obs'].forEach(k => { const el = $('#f_'+k); if (el) el.oninput = () => { d[k] = el.value; if (k==='padre'||k==='madre') upInfo(); }; });
+},
+lista(c){
+  const t = T(c.tid);
+  setBar('Lista del campo', true);
+  V.innerHTML = `<p class="muted">Pegá los RP de la planilla del campo (uno por línea, o separados por espacio o coma). Al exportar, la hoja <b>Faltantes</b> muestra qué RP de la lista no se clasificó y qué animal clasificado no está en la lista.</p>
+  <textarea id="lst" rows="12" autocapitalize="characters" autocorrect="off" placeholder="166&#10;664&#10;666">${esc(t.lista||'')}</textarea>
+  <p class="muted" id="lcnt"></p>
+  ${planillasDe(t).some(p=>p.tipo==='precarga')?'<button class="big" data-a="listaDePrecarga">Traer los RP de la precarga</button>':''}
+  <button class="big primary" data-a="guardarLista">Guardar</button>`;
+  const upd = () => { $('#lcnt').textContent = `${$('#lst').value.split(/[\s,;]+/).filter(Boolean).length} RP`; };
+  $('#lst').oninput = upd; upd();
+},
+plan(c){
+  const t = T(c.tid), ps = planillasDe(t);
+  setBar(`Planillas · ${t.campo}`, true);
+  const item = p => `<div class="item row"><div class="grow"><b>${esc(p.nombre)}</b><span>${p.tipo==='precarga'?'Precarga':'Historial'} · ${p.filas.length} RP · ${fmtFecha(p.fecha)}</span></div><button class="small danger" data-a="borrarP" data-id="${p.id}">Borrar</button></div>`;
+  V.innerHTML = `<p class="muted">Sirven para todos los trabajos de <b>${esc(t.campo)}</b>. La primera fila del Excel tiene que tener los títulos: RP, Padre, Madre, Servicio, Grupo, Sexo (las columnas que haya).</p>
+  <h2>Precarga</h2>
+  <p class="muted">Padre y madre de los animales que vas a clasificar. Al escribir el RP se completan solos.</p>
+  <div class="list">${ps.filter(p=>p.tipo==='precarga').map(item).join('')}</div>
+  <label class="big" style="text-align:center">+ Importar precarga (.xlsx o .csv)<input type="file" accept=".xlsx,.csv,.txt" id="impP" hidden></label>
+  <h2>Historial</h2>
+  <p class="muted">Clasificaciones anteriores (por ejemplo, el Excel de vacas con su servicio). Con esto la app te avisa, al clasificar un ternero, si la vaca tuvo ese toro y si la combinación salió buena. Los trabajos hechos en la app ya cuentan como historial.</p>
+  <div class="list">${ps.filter(p=>p.tipo==='historial').map(item).join('')}</div>
+  <label class="big" style="text-align:center">+ Importar historial (.xlsx o .csv)<input type="file" accept=".xlsx,.csv,.txt" id="impH" hidden></label>`;
+  $('#impP').onchange = e => { const f = e.target.files[0]; if (f) importarPlanilla(f, 'precarga', t); };
+  $('#impH').onchange = e => { const f = e.target.files[0]; if (f) importarPlanilla(f, 'historial', t); };
+}
+};
+
+function blankA(){ return {rp:'', sexo:null, padre:'', madre:'', grupo:'', n:{}, servicio:'', obs:''}; }
+function resumenA(l,a){
+  const p = [];
+  const sx = a.sexo || CATS[l.cat].sexo;
+  if (l.cat==='ter' && sx) p.push(sx==1?'M':'H');
+  if (a.padre) p.push(a.padre);
+  if (a.servicio) p.push('Serv: '+a.servicio);
+  const nn = Object.keys(a.n||{}).length; if (!a.padre && !a.servicio) p.push(nn+' notas');
+  if (a.obs) p.push('· '+a.obs);
+  return p.join(' · ');
+}
+function dirtyA(d){ return d && (d.rp || d.sexo || d.padre || d.madre || d.grupo || d.servicio || d.obs || Object.keys(d.n||{}).length); }
+
+// ---------- Acciones ----------
+const ACT = {
+back(){
+  const c = cur();
+  if (c.s==='aform' && c.d) {
+    const t=T(c.tid), l=L(t,c.lid), a = c.id && l ? l.animales.find(x=>x.id===c.id) : null;
+    const changed = a ? JSON.stringify(c.d)!==JSON.stringify(a) : dirtyA(c.d);
+    if (changed && !confirm('Hay datos sin guardar. ¿Salir igual?')) return;
+  }
+  if (nav.length>1) { nav.pop(); render(); }
+},
+nuevoT(){ go({s:'tform'}); },
+abrirT(b){ go({s:'trab', id:b.dataset.id}); },
+editT(){ go({s:'tform', id:cur().id}); },
+guardarT(){
+  const campo = $('#campo').value.trim(), fecha = $('#fecha').value;
+  if (!campo) return alert('Poné el nombre del campo.');
+  if (!fecha) return alert('Poné la fecha.');
+  const c = cur();
+  if (c.id) { const t=T(c.id); t.campo=campo; t.fecha=fecha; save(); nav.pop(); render(); }
+  else { const t={id:uid(), campo, fecha, lotes:[], lista:'', creado:Date.now()}; DB.trabajos.push(t); save(); replace({s:'trab', id:t.id}); }
+},
+borrarT(){
+  const t = T(cur().id);
+  if (!confirm(`¿Borrar el trabajo ${t.campo} ${fmtFecha(t.fecha)} con ${nAnim(t)} animales? No se puede deshacer.`)) return;
+  DB.trabajos = DB.trabajos.filter(x=>x!==t); save(); nav=[{s:'home'}]; render();
+},
+nuevoL(){ go({s:'lform', tid:cur().id}); },
+abrirL(b){ go({s:'lote', tid:cur().id, id:b.dataset.id}); },
+editL(b){ const c=cur(); go({s:'lform', tid:c.tid||c.id, id:b.dataset.id}); },
+lRaza(b){ const d=cur().d; d.raza=b.dataset.v; lAuto(d); render(true); },
+lCat(b){ const d=cur().d; d.cat=b.dataset.v; lAuto(d); render(true); },
+lCampo(b){ const d=cur().d, k=b.dataset.v; d.campos = d.campos.includes(k) ? d.campos.filter(x=>x!==k) : [...d.campos,k]; b.classList.toggle('on'); },
+guardarL(){
+  const c=cur(), t=T(c.tid), d=c.d;
+  if (!d.raza) return alert('Elegí la raza.');
+  if (!d.cat) return alert('Elegí la categoría.');
+  const nombre = sanitSheet(d.nombre);
+  if (!nombre) return alert('Poné un nombre para la hoja.');
+  if (t.lotes.some(l=>l.id!==c.id && l.nombre.toLowerCase()===nombre.toLowerCase())) return alert('Ya hay un lote con ese nombre en este trabajo.');
+  if (c.id) { const l=L(t,c.id); Object.assign(l,{raza:d.raza, cat:d.cat, nombre, campos:d.campos}); save(); nav.pop(); render(); }
+  else { const l={id:uid(), raza:d.raza, cat:d.cat, nombre, campos:d.campos, animales:[]}; t.lotes.push(l); save(); replace({s:'lote', tid:t.id, id:l.id}); }
+},
+borrarL(){
+  const c=cur(), t=T(c.tid), l=L(t,c.id);
+  if (!confirm(`¿Borrar el lote ${l.nombre}${l.animales.length?` con ${l.animales.length} animales`:''}? No se puede deshacer.`)) return;
+  t.lotes = t.lotes.filter(x=>x!==l); save();
+  nav = nav.filter(n=>!(n.s==='lote' && n.id===l.id)); nav.pop(); render();
+},
+nuevoA(){ const c=cur(); go({s:'aform', tid:c.tid, lid:c.id}); setTimeout(()=>{ const r=$('#rp'); if(r) r.focus(); },0); },
+editA(b){ const c=cur(); go({s:'aform', tid:c.tid, lid:c.id, id:b.dataset.id}); },
+kb(){ const c=cur(); c.kb = c.kb==='text' ? 'numeric' : 'text'; const r=$('#rp'); r.setAttribute('inputmode', c.kb); r.blur(); r.focus(); document.querySelector('[data-a="kb"]').textContent = c.kb==='text'?'123':'ABC'; },
+pick(b){
+  const d = cur().d, k = b.dataset.k;
+  let v = b.dataset.v; if (/^\d+$/.test(v)) v = +v;
+  const on = !b.classList.contains('on');
+  if (k.startsWith('n.')) { if (on) d.n[k.slice(2)] = v; else delete d.n[k.slice(2)]; }
+  else d[k] = on ? v : (k==='sexo' ? null : '');
+  b.parentNode.querySelectorAll('.opt').forEach(x => x.classList.toggle('on', on && x===b));
+  if (k==='grupo' && cur().upInfo) cur().upInfo();
+},
+guardarA(b){
+  const c=cur(), t=T(c.tid), l=L(t,c.lid), d=c.d;
+  d.rp = String(d.rp||'').trim();
+  if (!d.rp) { alert('Falta el RP.'); $('#rp').focus(); return; }
+  const dl = dupDe(t, d.rp, c.id);
+  if (dl && !confirm(`El RP ${d.rp} ya está cargado en ${dl.nombre}. ¿Guardar igual?`)) return;
+  ['padre','madre','servicio','obs'].forEach(k => d[k] = String(d[k]||'').trim());
+  const comb = l.cat==='ter' && d.madre ? combinacion(t, d.madre, d.padre, d.grupo, c.id) : null;
+  Object.keys(d).forEach(k => { if (k.startsWith('_')) delete d[k]; });
+  if (c.id) { const i = l.animales.findIndex(x=>x.id===c.id); l.animales[i] = {...d, id:c.id}; }
+  else l.animales.push({...d, id:uid(), ts:Date.now()});
+  save();
+  const msg = comb && comb.veredicto==='Repetir' ? `★ ${d.madre} × ${d.padre}: repetir combinación` : null;
+  if (b.dataset.next) { toast(msg || `✓ RP ${d.rp} guardado · ${l.animales.length} en ${l.nombre}`, msg?3500:1800); c.d = blankA(); render(); $('#rp').focus(); }
+  else { nav.pop(); render(); toast(msg || `✓ RP ${d.rp} guardado`, msg?3500:1800); }
+},
+borrarA(){
+  const c=cur(), t=T(c.tid), l=L(t,c.lid);
+  if (!confirm(`¿Borrar el RP ${c.d.rp}?`)) return;
+  l.animales = l.animales.filter(x=>x.id!==c.id); save(); nav.pop(); render();
+},
+lista(){ go({s:'lista', tid:cur().id}); },
+planillas(){ go({s:'plan', tid:cur().id}); },
+borrarP(b){ const p = DB.planillas.find(x=>x.id===b.dataset.id); if (p && confirm(`¿Borrar la planilla ${p.nombre}?`)) { DB.planillas = DB.planillas.filter(x=>x!==p); save(); render(true); } },
+listaDePrecarga(){
+  const t = T(cur().tid), rps = [...new Set(planillasDe(t).filter(p=>p.tipo==='precarga').flatMap(p=>p.filas.map(f=>f.rp)))];
+  const el = $('#lst'); el.value = (el.value.trim() ? el.value.trim()+'\n' : '') + rps.join('\n'); el.oninput();
+},
+guardarLista(){ const t=T(cur().tid); t.lista = $('#lst').value; save(); nav.pop(); render(); toast('Lista guardada'); },
+exportar(){
+  const t = T(cur().id);
+  if (!nAnim(t)) return alert('Todavía no hay animales clasificados.');
+  try { compartir(buildXlsx(libro(t)), fileName(t), XMIME); }
+  catch(e) { alert('Error al armar el Excel: '+e.message); }
+},
+respaldo(){ const t=T(cur().id); const [y,m,d]=t.fecha.split('-'); compartir(new Blob([JSON.stringify({trabajos:[t]},null,1)],{type:'application/json'}), `${t.campo}_${+d}-${+m}-${y.slice(2)}_respaldo.json`, 'application/json'); },
+respaldoTodo(){ compartir(new Blob([JSON.stringify(DB,null,1)],{type:'application/json'}), `Clasificacion_respaldo_${hoy()}.json`, 'application/json'); }
+};
+function lAuto(d){
+  if (d.raza && d.cat) d.campos = defaultCampos(d.raza, d.cat);
+  if (!d.tocado && d.cat) d.nombre = sanitSheet(`${CATS[d.cat].s} ${d.raza?RAZAS[d.raza][1]:''}`);
+  const el = $('#lnom'); if (el) d.nombre = d.tocado ? el.value : d.nombre;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (!b || !ACT[b.dataset.a]) return;
+  e.preventDefault();
+  ACT[b.dataset.a](b);
+});
+
+async function compartir(blob, name, type){
+  const file = new File([blob], name, {type});
+  if (navigator.canShare && navigator.canShare({files:[file]})) {
+    try { await navigator.share({files:[file]}); return; }
+    catch(e) { if (e.name==='AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+function importar(e){
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    let data; try { data = JSON.parse(r.result); } catch(err) { return alert('El archivo no es un respaldo válido.'); }
+    const ts = Array.isArray(data.trabajos) ? data.trabajos : (data.lotes ? [data] : []);
+    if (!ts.length && !(data.planillas||[]).length) return alert('El archivo no tiene trabajos.');
+    let n = 0;
+    for (const t of ts) {
+      if (!t.id || !Array.isArray(t.lotes)) continue;
+      const ex = T(t.id);
+      if (ex) { if (!confirm(`Ya existe ${t.campo} ${fmtFecha(t.fecha)} en el teléfono. ¿Reemplazarlo por el del respaldo?`)) continue; DB.trabajos[DB.trabajos.indexOf(ex)] = t; }
+      else DB.trabajos.push(t);
+      n++;
+    }
+    let np = 0;
+    (Array.isArray(data.planillas) ? data.planillas : []).forEach(p => { if (p.id && Array.isArray(p.filas) && !DB.planillas.some(x=>x.id===p.id)) { DB.planillas.push(p); np++; } });
+    save(); render(); toast(`${n} trabajo(s)${np?` y ${np} planilla(s)`:''} importado(s)`);
+  };
+  r.readAsText(f);
+}
+
+// ---------- Excel ----------
+const XMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', NSR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+const ROWS_MAX = 2000;
+const qname = n => `'${n.replace(/'/g,"''")}'`;
+const rpVal = rp => /^\d{1,12}$/.test(String(rp).trim()) ? Number(rp) : String(rp).trim();
+const xesc = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function col(i){ let s=''; i++; while (i>0) { const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; }
+
+function animalRow(t,l,a){
+  const sx = a.sexo || CATS[l.cat].sexo || '';
+  return [`${t.campo} ${l.nombre}`, rpVal(a.rp), sx, a.padre||'', a.madre||'', a.grupo||'', ...SCORES.map(s=>(a.n&&a.n[s[0]])||''), a.servicio||'', a.obs||''];
+}
+function dataSheet(name, data){
+  const rows = [HEAD.map(v=>({v, s:1}))];
+  data.forEach(r => rows.push(r.map((v,j)=>({v, s:LEFT.has(j)?3:2}))));
+  const n = rows.length;
+  return {name, rows, widths:WIDTHS, freeze:1, heights:{1:34}, autofilter:`A1:V${n}`, dup: n>1?`B2:B${n}`:null};
+}
+function libro(t){
+  const used = new Set();
+  const uname = n => { const b = sanitSheet(n) || 'Hoja'; let x = b, k = 2; while (used.has(x.toLowerCase())) x = b.slice(0,28)+' '+(k++); used.add(x.toLowerCase()); return x; };
+  const sheets = [], sheetOf = new Map();
+  for (const l of t.lotes) { const nm = uname(l.nombre); sheetOf.set(l.id, nm); sheets.push(dataSheet(nm, l.animales.map(a=>animalRow(t,l,a)))); }
+  for (const [g, nm] of [['vc','Total Vc'],['ter','Total Ter']]) {
+    const ls = t.lotes.filter(l=>CATS[l.cat].g===g && l.animales.length);
+    if (ls.length >= 2) sheets.push(dataSheet(uname(nm), ls.flatMap(l=>l.animales.map(a=>animalRow(t,l,a)))));
+  }
+  sheets.push(resumenSheet(t, uname('Resumen'), sheetOf));
+  const comb = combinacionesSheet(t, uname('Combinaciones'));
+  if (comb) sheets.push(comb);
+  const lista = listaRPs(t);
+  if (lista.length) sheets.push(faltantesSheet(t, lista, uname('Faltantes')));
+  return sheets;
+}
+function resumenSheet(t, name, sheetOf){
+  const R = ROWS_MAX, rows = [];
+  rows.push([{v:`${t.campo} — Clasificación ${fmtFecha(t.fecha)}`, s:6}]);
+  rows.push([]);
+  rows.push(['Lote','Raza','Categoría','Total','Machos','Hembras','A','B','C','D','E','% A','% B','% C','% D','% E'].map(v=>({v, s:1})));
+  for (const l of t.lotes) {
+    const r = rows.length+1, q = qname(sheetOf.get(l.id))+'!', as = l.animales, tot = as.length;
+    const sx = a => Number(a.sexo || CATS[l.cat].sexo || 0);
+    const cnt = g => as.filter(a=>a.grupo===g).length;
+    const row = [{v:l.nombre,s:3},{v:RAZAS[l.raza][0],s:3},{v:CATS[l.cat].n,s:3},
+      {f:`COUNTA(${q}$B$2:$B$${R})`, v:tot, s:2},
+      {f:`COUNTIF(${q}$C$2:$C$${R},1)`, v:as.filter(a=>sx(a)===1).length, s:2},
+      {f:`COUNTIF(${q}$C$2:$C$${R},2)`, v:as.filter(a=>sx(a)===2).length, s:2}];
+    'ABCDE'.split('').forEach(g => row.push({f:`COUNTIF(${q}$F$2:$F$${R},"${g}")`, v:cnt(g), s:2}));
+    'ABCDE'.split('').forEach((g,i) => { const c = col(6+i); row.push({f:`IF($D${r}=0,"",${c}${r}/$D${r})`, v: tot ? cnt(g)/tot : '', s:5}); });
+    rows.push(row);
+  }
+  const conServ = t.lotes.filter(l=>l.animales.some(a=>(a.servicio||'').trim()));
+  if (conServ.length) {
+    rows.push([]); rows.push([{v:'Servicio por lote', s:6}]);
+    for (const l of conServ) {
+      const q = qname(sheetOf.get(l.id))+'!';
+      rows.push(['Lote','Servicio','Cant.','%'].map(v=>({v, s:1})));
+      const m = new Map();
+      l.animales.forEach(a => { const s=(a.servicio||'').trim(); if (!s) return; const k=s.toLowerCase(); if (!m.has(k)) m.set(k,[s,0]); m.get(k)[1]++; });
+      const toros = [...m.values()].sort((a,b)=>b[1]-a[1]);
+      const tot = toros.reduce((s,x)=>s+x[1],0), first = rows.length+1, last = first+toros.length-1;
+      toros.forEach(([toro,n]) => { const r = rows.length+1;
+        rows.push([{v:l.nombre,s:3},{v:toro,s:3},{f:`COUNTIF(${q}$U$2:$U$${R},B${r})`, v:n, s:2},{f:`IF(SUM($C$${first}:$C$${last})=0,"",C${r}/SUM($C$${first}:$C$${last}))`, v:n/tot, s:5}]); });
+      rows.push([{v:'',s:0},{v:'Total',s:4},{f:`SUM(C${first}:C${last})`, v:tot, s:4}]);
+      rows.push([]);
+    }
+  }
+  return {name, rows, widths:[16,18,13,8,8,9,6,6,6,6,6,7,7,7,7,7], heights:{1:24, 3:22}};
+}
+function combinacionesSheet(t, name){
+  const filas = [];
+  t.lotes.filter(l=>l.cat==='ter').forEach(l => l.animales.filter(a=>a.madre).forEach(a => {
+    const c = combinacion(t, a.madre, a.padre, a.grupo, a.id);
+    const serv = [...new Set(c.servs.map(r=>r.servicio))].join(' / '), fuente = [...new Set(c.vaca.map(r=>r.fuente))].join(' / ');
+    filas.push({l, a, c, serv, fuente});
+  }));
+  if (!filas.length) return null;
+  const orden = {'Repetir':0,'Revisar':1,'Coincide':2,'No coincide':3,'':4};
+  filas.sort((x,y) => orden[x.c.veredicto]-orden[y.c.veredicto] || String(x.a.grupo||'Z').localeCompare(String(y.a.grupo||'Z')));
+  const rows = [[{v:`${t.campo} — Combinaciones vaca × toro (${fmtFecha(t.fecha)})`, s:6}],
+    [{v:'Repetir: el padre coincide con el servicio registrado de la vaca y el ternero es grupo A o B. Revisar: coincide y el ternero es D o E.', s:0}], [],
+    ['Lote','RP ternero','Sexo','Grupo','Padre','Madre','Grupo madre','Servicio registrado','Combinación','Fuente'].map(v=>({v, s:1}))];
+  filas.forEach(({l,a,c,serv,fuente}) => rows.push([{v:l.nombre,s:3},{v:rpVal(a.rp),s:2},{v:a.sexo||'',s:2},{v:a.grupo||'',s:2},{v:a.padre||'',s:3},{v:rpVal(a.madre),s:2},{v:c.grupoMadre,s:2},{v:serv,s:3},{v:c.veredicto,s:c.veredicto==='Repetir'?7:c.veredicto==='Revisar'?8:2},{v:fuente,s:3}]));
+  return {name, rows, widths:[14,11,6,7,14,10,9,22,14,28], freeze:4, heights:{1:24, 4:22}, autofilter:`A4:J${rows.length}`};
+}
+function faltantesSheet(t, lista, name){
+  const clas = new Set(), enLista = new Set(lista.map(normRP));
+  t.lotes.forEach(l=>l.animales.forEach(a=>clas.add(normRP(a.rp))));
+  const vistos = new Set(), sin = [];
+  lista.forEach(x => { const k=normRP(x); if (!vistos.has(k)) { vistos.add(k); if (!clas.has(k)) sin.push(x); } });
+  const fuera = []; t.lotes.forEach(l=>l.animales.forEach(a=>{ if (!enLista.has(normRP(a.rp))) fuera.push([a.rp, l.nombre]); }));
+  const rows = [[{v:`Lista del campo: ${vistos.size} RP · Sin clasificar: ${sin.length} · Clasificados fuera de lista: ${fuera.length}`, s:6}], [],
+    [{v:'En la lista, sin clasificar', s:1}, null, {v:'Clasificado, no está en la lista', s:1}, {v:'Lote', s:1}]];
+  for (let i=0; i<Math.max(sin.length, fuera.length); i++)
+    rows.push([sin[i]!=null?{v:rpVal(sin[i]),s:2}:null, null, fuera[i]?{v:rpVal(fuera[i][0]),s:2}:null, fuera[i]?{v:fuera[i][1],s:3}:null]);
+  return {name, rows, widths:[26,3,30,16], freeze:3, heights:{1:24, 3:22}};
+}
+
+function cellXml(ref, c){
+  if (c==null) return '';
+  const s = c.s ? ` s="${c.s}"` : '', v = c.v;
+  if (c.f != null) {
+    let t = '', vx = '';
+    if (typeof v==='number' && isFinite(v)) vx = `<v>${v}</v>`;
+    else if (typeof v==='string') { t = ' t="str"'; vx = `<v>${xesc(v)}</v>`; }
+    return `<c r="${ref}"${s}${t}><f>${xesc(c.f)}</f>${vx}</c>`;
+  }
+  if (v==null || v==='') return c.s ? `<c r="${ref}"${s}/>` : '';
+  if (typeof v==='number') return `<c r="${ref}"${s}><v>${v}</v></c>`;
+  return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
+}
+function sheetXml(sh){
+  const rows = sh.rows.map((r,i) => { const ht = sh.heights && sh.heights[i+1];
+    return `<row r="${i+1}"${ht?` ht="${ht}" customHeight="1"`:''}>${(r||[]).map((c,j)=>cellXml(col(j)+(i+1), c)).join('')}</row>`; }).join('');
+  const cols = sh.widths ? `<cols>${sh.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+  const f = sh.freeze, pane = f ? `<pane ySplit="${f}" topLeftCell="A${f+1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${f+1}" sqref="A${f+1}"/>` : '';
+  return XH + `<worksheet xmlns="${NS}" xmlns:r="${NSR}"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/>${cols}<sheetData>${rows}</sheetData>`
+    + (sh.autofilter ? `<autoFilter ref="${sh.autofilter}"/>` : '')
+    + (sh.dup ? `<conditionalFormatting sqref="${sh.dup}"><cfRule type="duplicateValues" dxfId="0" priority="1"/></conditionalFormatting>` : '')
+    + `<pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape"/></worksheet>`;
+}
+const STYLES = XH + `<styleSheet xmlns="${NS}">`
+ + `<fonts count="4"><font><sz val="12"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><color rgb="FF1F3A5F"/><name val="Calibri"/><family val="2"/></font></fonts>`
+ + `<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3A5F"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill></fills>`
+ + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFC8CDD5"/></left><right style="thin"><color rgb="FFC8CDD5"/></right><top style="thin"><color rgb="FFC8CDD5"/></top><bottom style="thin"><color rgb="FFC8CDD5"/></bottom><diagonal/></border></borders>`
+ + `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`
+ + `<cellXfs count="9">`
+ + `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`
+ + `<xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>`
+ + `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>`
+ + `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left"/></xf>`
+ + `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>`
+ + `<xf numFmtId="9" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>`
+ + `<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>`
+ + `<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>`
+ + `<xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>`
+ + `</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>`
+ + `<dxfs count="1"><dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs></styleSheet>`;
+
+function buildXlsx(sheets){
+  const n = sheets.length, files = [];
+  const abs = ref => ref.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2');
+  files.push(['[Content_Types].xml', XH + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`]);
+  files.push(['_rels/.rels', XH + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`]);
+  const dn = sheets.map((s,i)=>s.autofilter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${xesc(qname(s.name))}!${abs(s.autofilter)}</definedName>` : '').join('');
+  files.push(['xl/workbook.xml', XH + `<workbook xmlns="${NS}" xmlns:r="${NSR}"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${xesc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets>${dn?`<definedNames>${dn}</definedNames>`:''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`]);
+  files.push(['xl/_rels/workbook.xml.rels', XH + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${n+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
+  files.push(['xl/styles.xml', STYLES]);
+  sheets.forEach((s,i) => files.push([`xl/worksheets/sheet${i+1}.xml`, sheetXml(s)]));
+  const enc = new TextEncoder();
+  return zipBlob(files.map(([name, c]) => ({name, data: enc.encode(c)})));
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n=0; n<256; n++) { let c=n; for (let k=0; k<8; k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ let c = 0xFFFFFFFF; for (let i=0; i<u.length; i++) c = CRC[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zipBlob(files){
+  const enc = new TextEncoder(), parts = [], cd = [], d = new Date();
+  const time = (d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), date = ((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true);
+    h.setUint16(10,time,true); h.setUint16(12,date,true); h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true);
+    h.setUint16(26,name.length,true); h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true);
+    c.setUint16(12,time,true); c.setUint16(14,date,true); c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true);
+    c.setUint16(28,name.length,true); c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cdSize = cd.reduce((s,p)=>s+p.length,0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,cdSize,true); e.setUint32(16,off,true);
+  return new Blob([...parts, ...cd, new Uint8Array(e.buffer)], {type: XMIME});
+}
+
+// ---------- Arranque ----------
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
