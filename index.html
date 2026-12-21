@@ -98,8 +98,21 @@ function defaultCampos(raza, cat){
 let DB;
 try { DB = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
 if (!DB || !Array.isArray(DB.trabajos)) DB = {trabajos:[]};
-if (!Array.isArray(DB.planillas)) DB.planillas = [];
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch(e) { alert('¡No se pudo guardar en el teléfono! '+e.message); } }
+const planViejas = Array.isArray(DB.planillas) ? DB.planillas : [];
+DB.planillas = [];
+// Trabajos: localStorage. Planillas (pueden ser grandes): IndexedDB, que tiene mucho más lugar.
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({...DB, planillas:undefined})); } catch(e) { alert('¡No se pudo guardar en el teléfono! '+e.message); } }
+const idb = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('clasif', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
+  return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)) };
+})();
+async function savePlan(){ try { await idb.set('planillas', DB.planillas); } catch(e) { alert('¡No se pudieron guardar las planillas en el teléfono! '+(e&&e.message)); } }
+async function cargarPlan(){
+  try { const p = await idb.get('planillas'); DB.planillas = Array.isArray(p) ? p : []; } catch(e) { DB.planillas = []; }
+  if (planViejas.length) { planViejas.forEach(p => { if (!DB.planillas.some(x=>x.id===p.id)) DB.planillas.push(p); }); await savePlan(); save(); }
+}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const T = id => DB.trabajos.find(t=>t.id===id);
@@ -131,10 +144,10 @@ function torosIguales(a,b){
 // Todos los registros del campo: planillas importadas + trabajos de la app
 function registros(t, exceptId){
   const out = [];
-  planillasDe(t).forEach(p => p.filas.forEach(f => out.push({...f, fuente:p.nombre, tipo:p.tipo})));
+  planillasDe(t).forEach(p => p.filas.forEach(f => out.push({...f, fuente:p.nombre, tipo:p.tipo, orden:p.fechaDatos||''})));
   DB.trabajos.filter(x=>campoKey(x.campo)===campoKey(t.campo)).forEach(x => x.lotes.forEach(l => l.animales.forEach(a => {
     if (a.id===exceptId) return;
-    out.push({rp:a.rp, padre:a.padre, madre:a.madre, servicio:a.servicio, grupo:a.grupo, lote:l.nombre, cat:l.cat, fuente:`${x.campo} ${fmtFecha(x.fecha)}`, tipo:'app'});
+    out.push({rp:a.rp, padre:a.padre, madre:a.madre, servicio:a.servicio, grupo:a.grupo, n:a.n, obs:a.obs, lote:l.nombre, cat:l.cat, fuente:`${x.campo} ${fmtFecha(x.fecha)}`, tipo:'app', orden:x.fecha});
   })));
   return out;
 }
@@ -157,6 +170,18 @@ function combinacion(t, madre, padre, grupo, exceptId){
   else if (padre && servs.length) veredicto = 'No coincide';
   return {vaca, servs, coincide, veredicto, grupoMadre: (vaca.find(r=>r.grupo)||{}).grupo || ''};
 }
+// Registros anteriores del mismo RP, en el mismo campo y de la misma categoría (vaca o ternero)
+function anteriores(t, l, rp, exceptId){
+  const esTer = l.cat==='ter';
+  const rs = registros(t, exceptId).filter(r => r.tipo!=='precarga' && normRP(r.rp)===normRP(rp)
+    && (esTer ? r.cat==='ter' || !r.cat : r.cat!=='ter')
+    && (r.grupo || r.servicio || (r.n && Object.keys(r.n).length)));
+  // La misma clasificación copiada en varias hojas de un Excel: dejar una sola (la que tiene servicio)
+  const vistos = new Map();
+  rs.forEach(r => { const k = [r.fuente, r.grupo, notasTxt(r.n)].join('|'); const p = vistos.get(k); if (!p || (!p.servicio && r.servicio)) vistos.set(k, r); });
+  return rs.filter(r => vistos.get([r.fuente, r.grupo, notasTxt(r.n)].join('|'))===r)
+    .sort((a,b) => String(b.orden||'').localeCompare(String(a.orden||'')));
+}
 function infoAnimal(t, l, d, exceptId){
   const out = [], ya = new Set(), add = (h,cls) => { if (!ya.has(h)) { ya.add(h); out.push(`<div class="${cls||''}">${h}</div>`); } };
   const pc = d._pc;
@@ -171,12 +196,27 @@ function infoAnimal(t, l, d, exceptId){
     registros(t, exceptId).filter(r=>normRP(r.madre)===normRP(d.madre) && normRP(r.rp)!==normRP(d.rp) && (r.grupo||r.padre))
       .forEach(r => add(`Otro hijo de ${esc(d.madre)}: RP ${esc(r.rp)}${r.padre?' × '+esc(r.padre):''}${r.grupo?' · grupo '+esc(r.grupo):''}${bueno(r.grupo)?' ★':''} <small>(${esc(r.fuente)})</small>`));
   }
-  if ((l.cat==='vaca' || l.cat==='vaq') && d.rp) {
-    const recs = registros(t, exceptId);
-    recs.filter(r=>r.tipo!=='precarga' && normRP(r.rp)===normRP(d.rp) && r.cat!=='ter' && (r.servicio||r.grupo))
-      .forEach(r => add(`Antes: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)})</small>`));
-    recs.filter(r=>normRP(r.madre)===normRP(d.rp) && (r.grupo||r.padre))
-      .forEach(r => add(`Hijo: RP ${esc(r.rp)}${r.padre?' × '+esc(r.padre):''}${r.grupo?' · grupo '+esc(r.grupo):''}${bueno(r.grupo)?' ★':''} <small>(${esc(r.fuente)})</small>`, bueno(r.grupo)?'good':''));
+  if (d.rp && normRP(d.rp)) {
+    const recs = registros(t, exceptId), esTer = l.cat==='ter';
+    // Clasificaciones anteriores de este mismo animal (solo del mismo campo)
+    const antes = anteriores(t, l, d.rp, exceptId);
+    antes.forEach(r => {
+      const partes = [r.grupo&&'<b>Grupo '+esc(r.grupo)+'</b>', notasTxt(r.n), r.servicio&&'Serv. '+esc(r.servicio), r.obs&&esc(r.obs)].filter(Boolean).join(' · ');
+      add(`Clasificado antes: ${partes} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`, 'ok');
+    });
+    if (antes.some(r=>r.n && Object.keys(r.n).length)) add(`<button class="mini" data-a="copiarAnt">Usar esa clasificación como base</button>`);
+    if (!esTer) {
+      // Servicios / asignaciones anteriores y la cría que dio cada uno
+      const hijos = recs.filter(r=>normRP(r.madre)===normRP(d.rp) && (r.grupo||r.padre));
+      const usados = new Set();
+      antes.filter(r=>r.servicio).forEach(r => {
+        const cr = hijos.filter(h=>torosIguales(h.padre, r.servicio));
+        cr.forEach(h=>usados.add(h));
+        if (cr.length) cr.forEach(h => add(`Servicio ${esc(r.servicio)} → cría RP ${esc(h.rp)}${h.grupo?' grupo '+esc(h.grupo):''}${bueno(h.grupo)?' ★ repetir':flojo(h.grupo)?' · revisar':''} <small>(${esc(h.fuente)})</small>`, bueno(h.grupo)?'good':flojo(h.grupo)?'bad':''));
+        else add(`Servicio ${esc(r.servicio)}: sin cría clasificada todavía <small>(${esc(r.fuente)})</small>`);
+      });
+      hijos.filter(h=>!usados.has(h)).forEach(h => add(`Cría RP ${esc(h.rp)}${h.padre?' × '+esc(h.padre):''}${h.grupo?' · grupo '+esc(h.grupo):''}${bueno(h.grupo)?' ★':''} <small>(${esc(h.fuente)})</small>`, bueno(h.grupo)?'good':''));
+    }
   }
   return out.join('');
 }
@@ -231,7 +271,10 @@ function leerCsv(txt){
   const sep = [';','\t',','].sort((a,b)=>(lines[0].split(b).length)-(lines[0].split(a).length))[0];
   return [{name:'CSV', rows: lines.map(l=>l.split(sep).map(x=>x.replace(/^"|"$/g,'').trim()))}];
 }
-const HMAP = {rp:/^(rp|caravana|hba|nro\.?|n°|numero|id)$/, padre:/^padre$/, madre:/^madre$/, servicio:/^(servicio|toro|toro de servicio|serv\.?)$/, grupo:/^grupo$/, sexo:/^sexo$/, lote:/^(lote|marca temporal)$/};
+const HMAP = {rp:/^(rp|caravana|hba|nro\.?|n°|numero|id)$/, padre:/^padre$/, madre:/^madre$/, servicio:/^(servicio|toro|toro de servicio|toro asignado|asignacion|serv\.?)$/, grupo:/^grupo$/, sexo:/^sexo$/, lote:/^(lote|marca temporal)$/, obs:/^observacion(es)?$/,
+  'n.tamano':/^taman/, 'n.estructura':/^estruc/, 'n.profundidad':/^profund/, 'n.musculatura':/^muscul/, 'n.clase':/^clase$/, 'n.rump':/^rump/, 'n.ubre':/^ubre/, 'n.linea':/^lin/, 'n.tipo':/^tipo$/, 'n.camiseta':/^camis/, 'n.capa':/^capa/, 'n.pelo':/^pelo/, 'n.cabeza':/^cabez/, 'n.anteojera':/^anteoj/};
+const ABREV = {tamano:'Tam',estructura:'Est',profundidad:'Prof',musculatura:'Musc',clase:'Clase',rump:'Rump',ubre:'Ubre',linea:'LI',tipo:'Tipo',camiseta:'Cam',capa:'Capa',pelo:'Pelo',cabeza:'Cab',anteojera:'Ant'};
+const notasTxt = n => SCORES.filter(s=>n&&n[s[0]]).map(s=>`${ABREV[s[0]]} ${n[s[0]]}`).join(' · ');
 function filasDe(sheets){
   const out = [], vistos = new Set();
   for (const sh of sheets) {
@@ -245,29 +288,48 @@ function filasDe(sheets){
     for (let i=hi+1; i<sh.rows.length; i++) {
       const r = sh.rows[i]||[], g = k => map[k]!=null ? String(r[map[k]]??'').trim() : '';
       const rp = g('rp'); if (!rp || /^(rp|total)$/i.test(rp)) continue;
-      const f = {rp, padre:g('padre'), madre:g('madre'), servicio:g('servicio'), grupo:g('grupo').toUpperCase(), sexo:g('sexo'), lote:g('lote')||sh.name};
+      const f = {rp, padre:g('padre'), madre:g('madre'), servicio:g('servicio'), grupo:g('grupo').toUpperCase(), sexo:g('sexo'), lote:g('lote')||sh.name, obs:g('obs')};
+      if (/^[1-5]$/.test(f.grupo)) f.grupo = 'ABCDE'[+f.grupo-1];
       if (!/^[A-E]$/.test(f.grupo)) f.grupo = '';
+      const n = {};
+      SCORES.forEach(([k,,max]) => { const v = g('n.'+k); if (/^\d$/.test(v) && +v>=1 && +v<=max) n[k] = +v; });
+      if (Object.keys(n).length) f.n = n;
       if (!/^[12]$/.test(f.sexo)) f.sexo = '';
       const lt = sinAcento(f.lote+' '+sh.name);
       if (/\bter/.test(lt)) f.cat = 'ter'; else if (/\b(vc|vq|vaca|vaquill|vientre)/.test(lt)) f.cat = 'vaca';
       Object.keys(f).forEach(k => { if (!f[k]) delete f[k]; });
-      const key = [f.rp,f.padre,f.madre,f.servicio,f.grupo].join('|').toLowerCase();
+      const key = [f.rp,f.padre,f.madre,f.servicio,f.grupo,notasTxt(f.n)].join('|').toLowerCase();
       if (vistos.has(key)) continue;
       vistos.add(key); out.push(f);
     }
   }
   return out;
 }
-async function importarPlanilla(file, tipo, t){
-  try {
-    const sheets = /\.csv$|\.txt$/i.test(file.name) ? leerCsv(await file.text()) : await leerXlsx(await file.arrayBuffer());
-    const filas = filasDe(sheets);
-    if (!filas.length) return alert('No encontré una columna "RP" con datos. La primera fila tiene que tener los títulos (RP, Padre, Madre, Servicio, Grupo...).');
-    DB.planillas.push({id:uid(), campo:t.campo, tipo, nombre:file.name.replace(/\.(xlsx|csv|txt)$/i,''), fecha:hoy(), filas});
-    save(); render();
-    const cp = filas.filter(f=>f.padre||f.madre).length, cs = filas.filter(f=>f.servicio).length;
-    alert(`${file.name}: ${filas.length} RP leídos${cp?` · ${cp} con padre/madre`:''}${cs?` · ${cs} con servicio`:''}.`);
-  } catch(e) { alert('No pude leer el archivo: '+e.message); }
+// Fecha de los datos según el nombre del archivo: "Pozo 4-12-26" → 2026-12-04; "Servicio 2025" → 2025
+function fechaDeNombre(nombre, lastModified){
+  let m = nombre.match(/(\d{1,2})[-_.](\d{1,2})[-_.](\d{2,4})(?!\d)/);
+  if (m) { const y = m[3].length===2 ? '20'+m[3] : m[3]; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+  m = nombre.match(/(?:^|\D)(20\d\d)(?!\d)/);
+  if (m) return m[1];
+  if (lastModified) { const d = new Date(lastModified); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  return '';
+}
+async function importarPlanilla(files, tipo, t){
+  const res = [];
+  for (const file of files) {
+    try {
+      const sheets = /\.csv$|\.txt$/i.test(file.name) ? leerCsv(await file.text()) : await leerXlsx(await file.arrayBuffer());
+      const filas = filasDe(sheets);
+      if (!filas.length) { res.push(`✗ ${file.name}: no encontré una columna "RP" con títulos en la primera fila.`); continue; }
+      const nombre = file.name.replace(/\.(xlsx|csv|txt)$/i,'');
+      DB.planillas = DB.planillas.filter(p => !(campoKey(p.campo)===campoKey(t.campo) && p.tipo===tipo && p.nombre===nombre));
+      DB.planillas.push({id:uid(), campo:t.campo, tipo, nombre, fecha:hoy(), fechaDatos:fechaDeNombre(nombre, file.lastModified), filas});
+      const cp = filas.filter(f=>f.padre||f.madre).length, cs = filas.filter(f=>f.servicio).length;
+      res.push(`✓ ${file.name}: ${filas.length} RP${cp?` · ${cp} con padre/madre`:''}${cs?` · ${cs} con servicio`:''}`);
+    } catch(e) { res.push(`✗ ${file.name}: no pude leerlo (${e.message})`); }
+  }
+  await savePlan(); render(true);
+  alert(res.join('\n'));
 }
 
 function toast(msg, ms){ const el=$('#toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'),ms||1800); }
@@ -433,13 +495,13 @@ plan(c){
   <h2>Precarga</h2>
   <p class="muted">Padre y madre de los animales que vas a clasificar. Al escribir el RP se completan solos.</p>
   <div class="list">${ps.filter(p=>p.tipo==='precarga').map(item).join('')}</div>
-  <label class="big" style="text-align:center">+ Importar precarga (.xlsx o .csv)<input type="file" accept=".xlsx,.csv,.txt" id="impP" hidden></label>
+  <label class="big" style="text-align:center">+ Importar precarga (.xlsx o .csv)<input type="file" accept=".xlsx,.csv,.txt" id="impP" multiple hidden></label>
   <h2>Historial</h2>
   <p class="muted">Clasificaciones anteriores (por ejemplo, el Excel de vacas con su servicio). Con esto la app te avisa, al clasificar un ternero, si la vaca tuvo ese toro y si la combinación salió buena. Los trabajos hechos en la app ya cuentan como historial.</p>
   <div class="list">${ps.filter(p=>p.tipo==='historial').map(item).join('')}</div>
-  <label class="big" style="text-align:center">+ Importar historial (.xlsx o .csv)<input type="file" accept=".xlsx,.csv,.txt" id="impH" hidden></label>`;
-  $('#impP').onchange = e => { const f = e.target.files[0]; if (f) importarPlanilla(f, 'precarga', t); };
-  $('#impH').onchange = e => { const f = e.target.files[0]; if (f) importarPlanilla(f, 'historial', t); };
+  <label class="big" style="text-align:center">+ Importar historial (.xlsx o .csv)<input type="file" accept=".xlsx,.csv,.txt" id="impH" multiple hidden></label>`;
+  $('#impP').onchange = e => { const fs = [...e.target.files]; if (fs.length) importarPlanilla(fs, 'precarga', t); };
+  $('#impH').onchange = e => { const fs = [...e.target.files]; if (fs.length) importarPlanilla(fs, 'historial', t); };
 }
 };
 
@@ -538,9 +600,18 @@ borrarA(){
   if (!confirm(`¿Borrar el RP ${c.d.rp}?`)) return;
   l.animales = l.animales.filter(x=>x.id!==c.id); save(); nav.pop(); render();
 },
+copiarAnt(){
+  const c=cur(), t=T(c.tid), l=L(t,c.lid), d=c.d;
+  const ants = anteriores(t, l, d.rp, c.id).filter(r=>r.n && Object.keys(r.n).length);
+  if (!ants.length) return;
+  const r = ants[0];
+  d.n = {}; Object.entries(r.n).forEach(([k,v]) => { if (l.campos.includes(k)) d.n[k] = v; });
+  if (!d.grupo && r.grupo && l.campos.includes('grupo')) d.grupo = r.grupo;
+  render(true); toast(`Cargué la clasificación de ${r.fuente}. Corregí lo que cambió.`, 3000);
+},
 lista(){ go({s:'lista', tid:cur().id}); },
 planillas(){ go({s:'plan', tid:cur().id}); },
-borrarP(b){ const p = DB.planillas.find(x=>x.id===b.dataset.id); if (p && confirm(`¿Borrar la planilla ${p.nombre}?`)) { DB.planillas = DB.planillas.filter(x=>x!==p); save(); render(true); } },
+borrarP(b){ const p = DB.planillas.find(x=>x.id===b.dataset.id); if (p && confirm(`¿Borrar la planilla ${p.nombre}?`)) { DB.planillas = DB.planillas.filter(x=>x!==p); savePlan(); render(true); } },
 listaDePrecarga(){
   const t = T(cur().tid), rps = [...new Set(planillasDe(t).filter(p=>p.tipo==='precarga').flatMap(p=>p.filas.map(f=>f.rp)))];
   const el = $('#lst'); el.value = (el.value.trim() ? el.value.trim()+'\n' : '') + rps.join('\n'); el.oninput();
@@ -595,7 +666,7 @@ function importar(e){
     }
     let np = 0;
     (Array.isArray(data.planillas) ? data.planillas : []).forEach(p => { if (p.id && Array.isArray(p.filas) && !DB.planillas.some(x=>x.id===p.id)) { DB.planillas.push(p); np++; } });
-    save(); render(); toast(`${n} trabajo(s)${np?` y ${np} planilla(s)`:''} importado(s)`);
+    save(); savePlan(); render(); toast(`${n} trabajo(s)${np?` y ${np} planilla(s)`:''} importado(s)`);
   };
   r.readAsText(f);
 }
@@ -780,7 +851,7 @@ function zipBlob(files){
 }
 
 // ---------- Arranque ----------
-render();
+cargarPlan().then(() => render());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
