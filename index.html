@@ -64,6 +64,8 @@ input,textarea{display:block;width:100%;margin-top:6px;font:inherit;font-size:18
 .info>div.good{border-left-color:#1a7f37;background:#eefbf1;font-weight:600}
 .info>div.bad{border-left-color:var(--danger);background:#fff4f2}
 .info small{color:var(--muted)}
+.info>div.otro{opacity:.6;border-left-color:#c9ced6;background:#f7f7f8;font-weight:400}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:#6b7280;background:#e8eaee;border-radius:6px;padding:1px 6px;margin-right:4px}
 </style>
 </head>
 <body>
@@ -141,13 +143,30 @@ function torosIguales(a,b){
   if (!x || !y) return false;
   return x===y || (y.length>=3 && x.includes(y)) || (x.length>=3 && y.includes(x));
 }
+// Rodeo: sale de la raza del lote en la app, y en los Excel del nombre de la hoja o de la columna Lote.
+const RODEO_RAZA = {ang_ng:'ng', bg_ng:'ng', ang_col:'col', bg_col:'col', bf:'bf', hf:'hf'};
+const RODEO_NOMBRE = {ng:'Negro', col:'Colorado', bf:'Braford', hf:'Hereford'};
+function rodeoDe(txt){
+  const s = sinAcento(txt);
+  if (/braford|\bbf\b/.test(s)) return 'bf';
+  if (/hereford|\bhf\b/.test(s)) return 'hf';
+  if (/colorad|\bcolo\b|\bcol\b/.test(s)) return 'col';
+  if (/negr|\bng\b/.test(s)) return 'ng';
+  return '';
+}
+const rodeoLote = l => (l && RODEO_RAZA[l.raza]) || '';
+const rodeoFila = f => f.rodeo || rodeoDe((f.lote||'')+' '+(f.hoja||''));
+// true si el registro es de un rodeo distinto al del lote (si no se sabe alguno de los dos, no cuenta como distinto)
+const otroRodeo = (l, r) => { const a = rodeoLote(l); return !!(a && r && r.rodeo && r.rodeo!==a); };
+const marcaRodeo = (l, r) => otroRodeo(l, r) ? `<span class="tag">Otro rodeo: ${RODEO_NOMBRE[r.rodeo]}</span> ` : '';
+const mismoPrimero = l => (a, b) => (otroRodeo(l,a)?1:0) - (otroRodeo(l,b)?1:0);
 // Todos los registros del campo: planillas importadas + trabajos de la app
 function registros(t, exceptId){
   const out = [];
-  planillasDe(t).forEach(p => p.filas.forEach(f => out.push({...f, fuente:p.nombre, tipo:p.tipo, orden:p.fechaDatos||''})));
+  planillasDe(t).forEach(p => p.filas.forEach(f => out.push({...f, fuente:p.nombre, tipo:p.tipo, orden:p.fechaDatos||'', rodeo:rodeoFila(f)})));
   DB.trabajos.filter(x=>campoKey(x.campo)===campoKey(t.campo)).forEach(x => x.lotes.forEach(l => l.animales.forEach(a => {
     if (a.id===exceptId) return;
-    out.push({rp:a.rp, padre:a.padre, madre:a.madre, servicio:a.servicio, grupo:a.grupo, n:a.n, obs:a.obs, lote:l.nombre, cat:l.cat, fuente:`${x.campo} ${fmtFecha(x.fecha)}`, tipo:'app', orden:x.fecha});
+    out.push({rp:a.rp, padre:a.padre, madre:a.madre, servicio:a.servicio, grupo:a.grupo, n:a.n, obs:a.obs, lote:l.nombre, cat:l.cat, fuente:`${x.campo} ${fmtFecha(x.fecha)}`, tipo:'app', orden:x.fecha, rodeo:rodeoLote(l)});
   })));
   return out;
 }
@@ -159,21 +178,24 @@ function precargaDe(t, rp, l){
   const okCat = f => !l || !f.cat || (esTer ? f.cat==='ter' : f.cat!=='ter');
   const porFecha = (a,b) => String(b.fechaDatos||'').localeCompare(String(a.fechaDatos||''));
   const ps = [...planillasDe(t).filter(p=>p.tipo==='precarga').reverse(), ...planillasDe(t).filter(p=>p.tipo!=='precarga').sort(porFecha)];
-  for (const p of ps) { const f = p.filas.find(f=>normRP(f.rp)===k && okCat(f) && (f.padre||f.madre)); if (f) return {...f, fuente:p.nombre}; }
-  return null;
+  const cand = [];
+  for (const p of ps) p.filas.forEach(f => { if (normRP(f.rp)===k && okCat(f) && (f.padre||f.madre)) cand.push({...f, fuente:p.nombre, rodeo:rodeoFila(f)}); });
+  return cand.find(f => !otroRodeo(l, f)) || cand[0] || null;
 }
 const bueno = g => g==='A' || g==='B', flojo = g => g==='D' || g==='E';
 // Análisis de combinación vaca × toro para un ternero
-function combinacion(t, madre, padre, grupo, exceptId){
+function combinacion(t, madre, padre, grupo, exceptId, l){
   if (!madre) return null;
   const recs = registros(t, exceptId);
-  const vaca = recs.filter(r => normRP(r.rp)===normRP(madre) && (r.servicio || r.grupo) && r.cat!=='ter');
-  const servs = vaca.filter(r=>r.servicio);
+  const vaca = recs.filter(r => normRP(r.rp)===normRP(madre) && (r.servicio || r.grupo) && r.cat!=='ter').sort(mismoPrimero(l));
+  // El veredicto sale solo de vacas del mismo rodeo (o de rodeo desconocido); las de otro rodeo se muestran pero no cuentan
+  const base = vaca.filter(r => !otroRodeo(l, r));
+  const servs = base.filter(r=>r.servicio);
   const coincide = padre ? servs.find(r=>torosIguales(r.servicio, padre)) : null;
   let veredicto = '';
   if (coincide) veredicto = bueno(grupo) ? 'Repetir' : flojo(grupo) ? 'Revisar' : 'Coincide';
   else if (padre && servs.length) veredicto = 'No coincide';
-  return {vaca, servs, coincide, veredicto, grupoMadre: (vaca.find(r=>r.grupo)||{}).grupo || ''};
+  return {vaca, servs, coincide, veredicto, grupoMadre: (base.find(r=>r.grupo)||{}).grupo || ''};
 }
 // Registros anteriores del mismo RP, en el mismo campo y de la misma categoría (vaca o ternero)
 function anteriores(t, l, rp, exceptId){
@@ -188,21 +210,21 @@ function anteriores(t, l, rp, exceptId){
   const completo = r => (r.n && Object.keys(r.n).length) || r.servicio;
   return rs.filter(r => vistos.get([r.fuente, r.grupo, notasTxt(r.n)].join('|'))===r)
     .filter(r => completo(r) || !rs.some(x => x!==r && x.fuente===r.fuente && completo(x)))
-    .sort((a,b) => String(b.orden||'').localeCompare(String(a.orden||'')));
+    .sort((a,b) => mismoPrimero(l)(a,b) || String(b.orden||'').localeCompare(String(a.orden||'')));
 }
 function infoAnimal(t, l, d, exceptId){
   const out = [], ya = new Set(), add = (h,cls) => { if (!ya.has(h)) { ya.add(h); out.push(`<div class="${cls||''}">${h}</div>`); } };
   const pc = d._pc;
-  if (pc) add(`📋 ${esc(pc.fuente||'Planilla')}: ${[pc.padre&&'Padre '+esc(pc.padre), pc.madre&&'Madre '+esc(pc.madre)].filter(Boolean).join(' · ')}`, 'ok');
+  if (pc) add(`${marcaRodeo(l,pc)}📋 ${esc(pc.fuente||'Planilla')}: ${[pc.padre&&'Padre '+esc(pc.padre), pc.madre&&'Madre '+esc(pc.madre)].filter(Boolean).join(' · ')}`, 'ok');
   if (l.cat==='ter' && d.madre) {
-    const c = combinacion(t, d.madre, d.padre, d.grupo, exceptId);
-    c.vaca.forEach(r => add(`Vaca ${esc(d.madre)}: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`));
+    const c = combinacion(t, d.madre, d.padre, d.grupo, exceptId, l);
+    c.vaca.forEach(r => add(`${marcaRodeo(l,r)}Vaca ${esc(d.madre)}: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`, otroRodeo(l,r)?'otro':''));
     if (c.veredicto==='Repetir') add(`★ ${esc(d.madre)} × ${esc(d.padre)} dio ternero grupo ${d.grupo}: conviene repetir la combinación.`, 'good');
     else if (c.veredicto==='Revisar') add(`${esc(d.madre)} × ${esc(d.padre)} dio ternero grupo ${d.grupo}: revisar la combinación.`, 'bad');
     else if (c.veredicto==='Coincide') add(`Coincide con el servicio registrado (${esc(d.madre)} × ${esc(c.coincide.servicio)}).`, 'ok');
     else if (c.veredicto==='No coincide') add(`El padre ${esc(d.padre)} no coincide con el servicio registrado de la vaca.`, 'bad');
     registros(t, exceptId).filter(r=>normRP(r.madre)===normRP(d.madre) && normRP(r.rp)!==normRP(d.rp) && (r.grupo||r.padre))
-      .forEach(r => add(`Otro hijo de ${esc(d.madre)}: RP ${esc(r.rp)}${r.padre?' × '+esc(r.padre):''}${r.grupo?' · grupo '+esc(r.grupo):''}${bueno(r.grupo)?' ★':''} <small>(${esc(r.fuente)})</small>`));
+      .sort(mismoPrimero(l)).forEach(r => add(`${marcaRodeo(l,r)}Otro hijo de ${esc(d.madre)}: RP ${esc(r.rp)}${r.padre?' × '+esc(r.padre):''}${r.grupo?' · grupo '+esc(r.grupo):''}${bueno(r.grupo)?' ★':''} <small>(${esc(r.fuente)})</small>`, otroRodeo(l,r)?'otro':''));
   }
   if (d.rp && normRP(d.rp)) {
     const recs = registros(t, exceptId), esTer = l.cat==='ter';
@@ -210,20 +232,21 @@ function infoAnimal(t, l, d, exceptId){
     const antes = anteriores(t, l, d.rp, exceptId);
     antes.forEach(r => {
       const partes = [r.grupo&&'<b>Grupo '+esc(r.grupo)+'</b>', notasTxt(r.n), r.servicio&&'Serv. '+esc(r.servicio), r.obs&&esc(r.obs)].filter(Boolean).join(' · ');
-      add(`Clasificado antes: ${partes} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`, 'ok');
+      add(`${marcaRodeo(l,r)}Clasificado antes: ${partes} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`, otroRodeo(l,r)?'otro':'ok');
     });
     if (antes.some(r=>r.n && Object.keys(r.n).length)) add(`<button class="mini" data-a="copiarAnt">Usar esa clasificación como base</button>`);
     if (!esTer) {
       // Servicios / asignaciones anteriores y la cría que dio cada uno
-      const hijos = recs.filter(r=>normRP(r.madre)===normRP(d.rp) && (r.grupo||r.padre));
+      // Crías de otro rodeo con la misma madre son otra vaca: se muestran aparte, en gris, y no se relacionan con el servicio
+      const hijos = recs.filter(r=>normRP(r.madre)===normRP(d.rp) && (r.grupo||r.padre)).sort(mismoPrimero(l));
       const usados = new Set();
-      antes.filter(r=>r.servicio).forEach(r => {
-        const cr = hijos.filter(h=>torosIguales(h.padre, r.servicio));
+      antes.filter(r=>r.servicio && !otroRodeo(l,r)).forEach(r => {
+        const cr = hijos.filter(h=>torosIguales(h.padre, r.servicio) && !otroRodeo(l,h));
         cr.forEach(h=>usados.add(h));
         if (cr.length) cr.forEach(h => add(`Servicio ${esc(r.servicio)} → cría RP ${esc(h.rp)}${h.grupo?' grupo '+esc(h.grupo):''}${bueno(h.grupo)?' ★ repetir':flojo(h.grupo)?' · revisar':''} <small>(${esc(h.fuente)})</small>`, bueno(h.grupo)?'good':flojo(h.grupo)?'bad':''));
         else add(`Servicio ${esc(r.servicio)}: sin cría clasificada todavía <small>(${esc(r.fuente)})</small>`);
       });
-      hijos.filter(h=>!usados.has(h)).forEach(h => add(`Cría RP ${esc(h.rp)}${h.padre?' × '+esc(h.padre):''}${h.grupo?' · grupo '+esc(h.grupo):''}${bueno(h.grupo)?' ★':''} <small>(${esc(h.fuente)})</small>`, bueno(h.grupo)?'good':''));
+      hijos.filter(h=>!usados.has(h)).forEach(h => add(`${marcaRodeo(l,h)}Cría RP ${esc(h.rp)}${h.padre?' × '+esc(h.padre):''}${h.grupo?' · grupo '+esc(h.grupo):''}${bueno(h.grupo)?' ★':''} <small>(${esc(h.fuente)})</small>`, otroRodeo(l,h)?'otro':bueno(h.grupo)?'good':''));
     }
   }
   return out.join('');
@@ -594,7 +617,7 @@ guardarA(b){
   const dl = dupDe(t, d.rp, c.id);
   if (dl && !confirm(`El RP ${d.rp} ya está cargado en ${dl.nombre}. ¿Guardar igual?`)) return;
   ['padre','madre','servicio','obs'].forEach(k => d[k] = String(d[k]||'').trim());
-  const comb = l.cat==='ter' && d.madre ? combinacion(t, d.madre, d.padre, d.grupo, c.id) : null;
+  const comb = l.cat==='ter' && d.madre ? combinacion(t, d.madre, d.padre, d.grupo, c.id, l) : null;
   Object.keys(d).forEach(k => { if (k.startsWith('_')) delete d[k]; });
   if (c.id) { const i = l.animales.findIndex(x=>x.id===c.id); l.animales[i] = {...d, id:c.id}; }
   else l.animales.push({...d, id:uid(), ts:Date.now()});
@@ -612,7 +635,7 @@ copiarAnt(){
   const c=cur(), t=T(c.tid), l=L(t,c.lid), d=c.d;
   const ants = anteriores(t, l, d.rp, c.id).filter(r=>r.n && Object.keys(r.n).length);
   if (!ants.length) return;
-  const r = ants[0];
+  const r = ants.find(x => !otroRodeo(l, x)) || ants[0];
   d.n = {}; Object.entries(r.n).forEach(([k,v]) => { if (l.campos.includes(k)) d.n[k] = v; });
   if (!d.grupo && r.grupo && l.campos.includes('grupo')) d.grupo = r.grupo;
   render(true); toast(`Cargué la clasificación de ${r.fuente}. Corregí lo que cambió.`, 3000);
@@ -753,7 +776,7 @@ function resumenSheet(t, name, sheetOf){
 function combinacionesSheet(t, name){
   const filas = [];
   t.lotes.filter(l=>l.cat==='ter').forEach(l => l.animales.filter(a=>a.madre).forEach(a => {
-    const c = combinacion(t, a.madre, a.padre, a.grupo, a.id);
+    const c = combinacion(t, a.madre, a.padre, a.grupo, a.id, l);
     const serv = [...new Set(c.servs.map(r=>r.servicio))].join(' / '), fuente = [...new Set(c.vaca.map(r=>r.fuente))].join(' / ');
     filas.push({l, a, c, serv, fuente});
   }));
