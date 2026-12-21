@@ -151,10 +151,15 @@ function registros(t, exceptId){
   })));
   return out;
 }
-function precargaDe(t, rp){
+// Padre/madre/sexo para autocompletar: primero las planillas de precarga, después el historial (más nuevo primero),
+// respetando la categoría del lote (vaca o ternero) porque hay RP repetidos entre categorías.
+function precargaDe(t, rp, l){
   const k = normRP(rp); if (!k) return null;
-  const ps = planillasDe(t).filter(p=>p.tipo==='precarga').reverse();
-  for (const p of ps) { const f = p.filas.find(f=>normRP(f.rp)===k && (f.padre||f.madre||f.sexo)); if (f) return {...f, fuente:p.nombre}; }
+  const esTer = l && l.cat==='ter';
+  const okCat = f => !l || !f.cat || (esTer ? f.cat==='ter' : f.cat!=='ter');
+  const porFecha = (a,b) => String(b.fechaDatos||'').localeCompare(String(a.fechaDatos||''));
+  const ps = [...planillasDe(t).filter(p=>p.tipo==='precarga').reverse(), ...planillasDe(t).filter(p=>p.tipo!=='precarga').sort(porFecha)];
+  for (const p of ps) { const f = p.filas.find(f=>normRP(f.rp)===k && okCat(f) && (f.padre||f.madre)); if (f) return {...f, fuente:p.nombre}; }
   return null;
 }
 const bueno = g => g==='A' || g==='B', flojo = g => g==='D' || g==='E';
@@ -162,7 +167,7 @@ const bueno = g => g==='A' || g==='B', flojo = g => g==='D' || g==='E';
 function combinacion(t, madre, padre, grupo, exceptId){
   if (!madre) return null;
   const recs = registros(t, exceptId);
-  const vaca = recs.filter(r => r.tipo!=='precarga' && normRP(r.rp)===normRP(madre) && (r.servicio || r.grupo) && r.cat!=='ter');
+  const vaca = recs.filter(r => normRP(r.rp)===normRP(madre) && (r.servicio || r.grupo) && r.cat!=='ter');
   const servs = vaca.filter(r=>r.servicio);
   const coincide = padre ? servs.find(r=>torosIguales(r.servicio, padre)) : null;
   let veredicto = '';
@@ -173,19 +178,22 @@ function combinacion(t, madre, padre, grupo, exceptId){
 // Registros anteriores del mismo RP, en el mismo campo y de la misma categoría (vaca o ternero)
 function anteriores(t, l, rp, exceptId){
   const esTer = l.cat==='ter';
-  const rs = registros(t, exceptId).filter(r => r.tipo!=='precarga' && normRP(r.rp)===normRP(rp)
+  const rs = registros(t, exceptId).filter(r => normRP(r.rp)===normRP(rp)
     && (esTer ? r.cat==='ter' || !r.cat : r.cat!=='ter')
     && (r.grupo || r.servicio || (r.n && Object.keys(r.n).length)));
   // La misma clasificación copiada en varias hojas de un Excel: dejar una sola (la que tiene servicio)
   const vistos = new Map();
   rs.forEach(r => { const k = [r.fuente, r.grupo, notasTxt(r.n)].join('|'); const p = vistos.get(k); if (!p || (!p.servicio && r.servicio)) vistos.set(k, r); });
+  // Filas de hojas "Total" con solo el grupo: se descartan si la misma planilla ya trae ese animal completo
+  const completo = r => (r.n && Object.keys(r.n).length) || r.servicio;
   return rs.filter(r => vistos.get([r.fuente, r.grupo, notasTxt(r.n)].join('|'))===r)
+    .filter(r => completo(r) || !rs.some(x => x!==r && x.fuente===r.fuente && completo(x)))
     .sort((a,b) => String(b.orden||'').localeCompare(String(a.orden||'')));
 }
 function infoAnimal(t, l, d, exceptId){
   const out = [], ya = new Set(), add = (h,cls) => { if (!ya.has(h)) { ya.add(h); out.push(`<div class="${cls||''}">${h}</div>`); } };
   const pc = d._pc;
-  if (pc) add(`📋 Precarga: ${[pc.padre&&'Padre '+esc(pc.padre), pc.madre&&'Madre '+esc(pc.madre)].filter(Boolean).join(' · ')}`, 'ok');
+  if (pc) add(`📋 ${esc(pc.fuente||'Planilla')}: ${[pc.padre&&'Padre '+esc(pc.padre), pc.madre&&'Madre '+esc(pc.madre)].filter(Boolean).join(' · ')}`, 'ok');
   if (l.cat==='ter' && d.madre) {
     const c = combinacion(t, d.madre, d.padre, d.grupo, exceptId);
     c.vaca.forEach(r => add(`Vaca ${esc(d.madre)}: ${r.grupo?'grupo '+esc(r.grupo):''}${r.grupo&&r.servicio?' · ':''}${r.servicio?'servicio '+esc(r.servicio):''} <small>(${esc(r.fuente)}${r.tipo!=='app'&&r.lote?' · '+esc(r.lote):''})</small>`));
@@ -457,7 +465,7 @@ aform(c){
   c.upInfo = upInfo;
   // Precarga: al escribir el RP completa padre, madre y sexo si están vacíos (o si los puso la precarga)
   const precarga = () => {
-    const pc = precargaDe(t, d.rp), prev = d._pc || {};
+    const pc = precargaDe(t, d.rp, l), prev = d._pc || {};
     for (const k of ['padre','madre']) {
       if (!has(k)) continue;
       const el = $('#f_'+k);
@@ -470,7 +478,7 @@ aform(c){
       else if (!pc && prev.sexo && d.sexo==prev.sexo) d.sexo = null;
       document.querySelectorAll('[data-k="sexo"]').forEach(x => x.classList.toggle('on', x.dataset.v==d.sexo));
     }
-    d._pc = pc ? {padre:pc.padre, madre:pc.madre, sexo:pc.sexo} : null;
+    d._pc = pc ? {padre:pc.padre, madre:pc.madre, sexo:pc.sexo, fuente:pc.fuente} : null;
   };
   rp.oninput = () => { d.rp = rp.value; chkDup(); if (!a) precarga(); upInfo(); };
   chkDup(); upInfo();
